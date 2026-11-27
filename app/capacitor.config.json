@@ -1,0 +1,8 @@
+{
+  "appId": "com.yourcompany.bhabhithulla",
+  "appName": "Thulla King",
+  "webDir": "dist",
+  "backgroundColor": "#2a7ee6",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}

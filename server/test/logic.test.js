@@ -1,0 +1,76 @@
+// Room logic ke tests (Cloudflare ke baghair). Chalane ka tareeqa: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../src/logic.js';
+import * as P from '../src/profile.js';
+
+const host = (uid = 'u_a', name = 'Ali') => L.newPlayer(uid, name, false, P.freshProfile(name));
+
+test('private room: bots, start, game plays to the end with rewards', () => {
+  const R = L.newRoom({ id: 'r1', code: 'ABCDEF', type: 'private', maxPlayers: 4, host: host() });
+  assert.throws(() => L.addBot(R, 'u_x'), /host/);
+  L.addBot(R, 'u_a'); L.addBot(R, 'u_a');
+  L.start(R, 'u_a');
+  assert.equal(R.room.status, 'playing');
+  assert.equal(R.room.game.order.length, 3);
+  let effects = [];
+  let guard = 0;
+  // Sab ko bot ki tarah time out karwa ke game poori
+  while (R.room.status === 'playing' && guard++ < 500) {
+    effects = L.timeoutTurn(R, R.room.turnDeadline + 1) || effects;
+  }
+  assert.equal(R.room.status, 'finished');
+  assert.ok(R.room.result.bhabhi);
+  assert.equal(effects.length, 1, 'only the human gets a profile update');
+  assert.equal(effects[0].uid, 'u_a');
+  assert.equal(effects[0].inc.games, 1);
+  // insaan 2 baari time out hua to autoplay
+  assert.equal(R.room.players[0].autoplay, true);
+  L.rematch(R, 'u_a');
+  assert.equal(R.room.round, 2);
+});
+
+test('public room fills with bots and starts', () => {
+  const R = L.newRoom({ id: 'r2', code: 'QWERTY', type: 'public', maxPlayers: 4, host: host() });
+  L.join(R, 'u_b', 'Babar', P.freshProfile('Babar'));
+  assert.equal(R.room.openSeats, 2);
+  assert.equal(L.fillTick(R, Date.now()), false, 'too early');
+  assert.equal(L.fillTick(R, R.room.fillAt), true);
+  assert.equal(R.room.players.length, 3);
+  L.fillTick(R, R.room.fillAt);
+  assert.equal(R.room.status, 'playing');
+  assert.throws(() => L.join(R, 'u_c', 'Chand', {}), /already started/);
+});
+
+test('fourth human starts a public game; leaving hands over to a bot', () => {
+  const R = L.newRoom({ id: 'r3', code: 'ZXCVBN', type: 'public', maxPlayers: 4, host: host() });
+  for (const u of ['u_b', 'u_c', 'u_d']) L.join(R, u, 'P ' + u, {});
+  assert.equal(R.room.status, 'playing');
+  L.leave(R, 'u_a');
+  assert.equal(R.room.players[0].left, true);
+  assert.notEqual(R.room.hostUid, 'u_a');
+  for (const u of ['u_b', 'u_c', 'u_d']) L.leave(R, u);
+  assert.equal(R.room.status, 'closed');
+});
+
+test('reactions: locked emotes and spam are blocked', () => {
+  const R = L.newRoom({ id: 'r4', code: 'ASDFGH', type: 'private', maxPlayers: 2, host: host() });
+  L.reaction(R, 'u_a', 'c1');
+  assert.throws(() => L.reaction(R, 'u_a', 'c2'), /Slow down/);
+  R.room.reactions.u_a.t = 0;
+  assert.throws(() => L.reaction(R, 'u_a', 'e7'), /locked/);
+  assert.throws(() => L.reaction(R, 'u_z', 'c1'), /not at this table/);
+  assert.equal(L.publicRoom(R.room).players[0].emotes, undefined);
+});
+
+test('profile: buy, equip, spin cooldown', () => {
+  const p = P.freshProfile('Ali');
+  assert.throws(() => P.equip(p, 'deck', 'onyx'), /Buy/);
+  p.coins = 100000; p.gems = 100;
+  P.buy(p, 'deck', 'onyx');
+  P.equip(p, 'deck', 'onyx');
+  assert.equal(p.equip.deck, 'onyx');
+  const r = P.spin(p);
+  assert.ok(r.nextAt > Date.now());
+  assert.throws(() => P.spin(p), /not ready/);
+});

@@ -1,0 +1,54 @@
+# GitHub par push karte hi Android APK khud ban jati hai.
+# APK lene ka tareeqa: GitHub repo > Actions > "Build Android APK" > sab se upar wala run > Artifacts > thulla-king-apk
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Packages install
+        run: npm ci
+
+      - name: Web build
+        env:
+          # Server ka address: repo Settings > Secrets and variables > Actions > Variables > SERVER_URL
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+        run: npm run build
+
+      - name: Android project banao
+        run: |
+          npx cap add android
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#4a10a0' --splashBackgroundColor '#2a7ee6' || true
+          # Game sirf landscape mein
+          sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /' android/app/src/main/AndroidManifest.xml
+          npx cap sync android
+
+      - name: APK build (debug)
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thulla-king-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk

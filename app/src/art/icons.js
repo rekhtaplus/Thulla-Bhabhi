@@ -1,0 +1,32 @@
+// Thin line icons (use currentColor), plus coin and gem.
+const s = (inner, cls = '') => `<svg viewBox="0 0 24 24" class="ic ${cls}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+
+export const I = {
+  coin: '<svg viewBox="0 0 24 24" class="ic coin" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#f2c94c" stroke="#a97a2c" stroke-width="1.5"/><circle cx="12" cy="12" r="6" fill="none" stroke="#a97a2c" stroke-width="1.2"/></svg>',
+  gem: '<svg viewBox="0 0 24 24" class="ic gem" aria-hidden="true"><path d="M7 4h10l4 5-9 11L3 9z" fill="#a66cff" stroke="#6c3ad1" stroke-width="1.2" stroke-linejoin="round"/><path d="M3 9h18M9 4l3 5 3-5" fill="none" stroke="#d9c2ff" stroke-width=".9"/></svg>',
+  back: s('<path d="M15 5l-7 7 7 7"/>'),
+  close: s('<path d="M6 6l12 12M18 6L6 18"/>'),
+  menu: s('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  gear: s('<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'),
+  soundOn: s('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a7.5 7.5 0 010 11"/>'),
+  soundOff: s('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 10l4 4M21 10l-4 4"/>'),
+  chat: s('<path d="M4 5h16v11H9l-5 4z"/>'),
+  sort: s('<path d="M7 4v16M4 16l3 4 3-4M17 20V4M14 8l3-4 3 4"/>'),
+  book: s('<path d="M4 5q4-2 8 1q4-3 8-1v14q-4-2-8 1q-4-3-8-1z"/><path d="M12 6v14"/>'),
+  exit: s('<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>'),
+  share: s('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.3 10.8l7.4-4.4M8.3 13.2l7.4 4.4"/>'),
+  copy: s('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>'),
+  lock: s('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>'),
+  key: s('<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>'),
+  globe: s('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
+  bot: s('<rect x="4" y="8" width="16" height="11" rx="3"/><circle cx="9" cy="13.5" r="1"/><circle cx="15" cy="13.5" r="1"/><path d="M12 8V4"/>'),
+  wheel: s('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.2"/>'),
+  bag: s('<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 016 0v2"/>'),
+  person: s('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7.5 8-7.5s8 3 8 7.5"/>'),
+  medal: s('<circle cx="12" cy="14" r="6"/><path d="M8.5 9L6 3h4l2 4 2-4h4l-2.5 6"/><path d="M12 11.5l1 2 2 .3-1.5 1.4.4 2-1.9-1-1.9 1 .4-2-1.5-1.4 2-.3z"/>'),
+  smile: s('<circle cx="12" cy="12" r="9"/><path d="M8 14.5q4 3.5 8 0M9 9.5h.01M15 9.5h.01"/>'),
+  table: s('<ellipse cx="12" cy="12" rx="9.5" ry="6"/><ellipse cx="12" cy="12" rx="6.5" ry="3.5"/>'),
+  cards: s('<rect x="3.5" y="5" width="10" height="14" rx="1.5" transform="rotate(-10 8.5 12)"/><rect x="10" y="4" width="10" height="14" rx="1.5" transform="rotate(8 15 11)"/>'),
+  plus: s('<path d="M12 5v14M5 12h14"/>'),
+  again: s('<path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"/>'),
+};

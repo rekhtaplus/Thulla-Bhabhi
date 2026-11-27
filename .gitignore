@@ -1,0 +1,8 @@
+node_modules/
+dist/
+app/android/
+app/ios/
+.firebase/
+*-debug.log
+.wrangler/
+server/.dev.vars
