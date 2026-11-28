@@ -797,3 +797,10 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .ccgrid button.on { background: #fff6d6; border-color: #ffc21a; }
 .setrow .seg button.on { color: #5a3500; }
 .pv-lv .hxp { background: #163f86; } .pv-lv .hxp em { color: #fff; }
+
+/* Classic party: dost bulane ki seat */
+.lseat.invite { background: none; border: 0; padding: 0; cursor: pointer; }
+.av-empty.plus { border-style: solid; background: #2fbf4a; border-color: #fff; color: #fff; box-shadow: 0 3px 0 #1d8a32; animation: pulse 1.6s ease-in-out infinite; }
+.av-empty.q { font: 400 26px var(--title); opacity: .7; }
+@keyframes pulse { 50% { transform: scale(1.08); } }
+.lpanel .btn.big { width: 100%; margin-top: 10px; padding: 12px; font-size: 22px; }

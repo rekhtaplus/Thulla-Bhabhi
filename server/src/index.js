@@ -73,7 +73,7 @@ function room(env, roomId) {
 }
 
 // ---------- API ----------
-const ROOM_ACTIONS = new Set(['addBot', 'removeBot', 'startGame', 'playCard', 'timeoutTurn', 'resumeControl', 'requestCards', 'respondRequest', 'leaveRoom', 'rematch', 'sendReaction']);
+const ROOM_ACTIONS = new Set(['addBot', 'removeBot', 'startGame', 'playCard', 'timeoutTurn', 'resumeControl', 'requestCards', 'respondRequest', 'leaveRoom', 'rematch', 'sendReaction', 'startSearch']);
 
 async function joinInfo(env, uid, d) {
   const name = L.cleanName(d.name);
@@ -105,6 +105,27 @@ async function api(env, fn, uid, d) {
         if (r && r.ok) return { roomId: c.roomId, code: r.code };
       }
       return createRoom(env, uid, 'public', L.QUICK_MAX, name, prof);
+    }
+    case 'classicParty': {
+      // Classic: pehle apni table (dost ko bula sakte hain), Start pe online players
+      const { name, prof } = await joinInfo(env, uid, d);
+      return createRoom(env, uid, 'public', L.QUICK_MAX, name, prof);
+    }
+    case 'searchMatch': {
+      const own = room(env, d.roomId);
+      const party = unwrap(await own.party(uid)).players;
+      if (party) {
+        for (const c of await lobby(env).candidates()) {
+          if (c.roomId === d.roomId || c.openSeats < party.length) continue;
+          const r = await room(env, c.roomId).joinMany(party);
+          if (r && r.ok) {
+            await own.act('moveTo', uid, { to: c.roomId });
+            return { roomId: c.roomId };
+          }
+        }
+        unwrap(await own.act('startSearch', uid, {}));
+      }
+      return { roomId: d.roomId };
     }
     case 'createPrivateRoom': {
       const max = Number(d.maxPlayers) || L.PRIVATE_MAX;
@@ -287,6 +308,22 @@ export class RoomDO extends DurableObject {
     });
   }
 
+  async party(uid) {
+    return safe(() => {
+      if (!this.R) throw new L.HttpError(404, 'Table not found');
+      return { players: L.partyFor(this.R, uid) };
+    });
+  }
+
+  async joinMany(players) {
+    return safe(async () => {
+      if (!this.R || this.R.room.status === 'closed') throw new L.HttpError(404, 'Table not found');
+      L.joinMany(this.R, players);
+      await this.commit([]);
+      return { ok: true };
+    });
+  }
+
   async act(fn, uid, d) {
     return safe(async () => {
       if (!this.R) throw new L.HttpError(404, 'Table not found');
@@ -304,6 +341,8 @@ export class RoomDO extends DurableObject {
         case 'leaveRoom': effects = L.leave(R, uid); break;
         case 'rematch': L.rematch(R, uid); break;
         case 'sendReaction': L.reaction(R, uid, d.r); break;
+        case 'startSearch': L.startSearch(R, uid); break;
+        case 'moveTo': L.partyFor(R, uid); L.moveTo(R, String(d.to || '')); break;
         case 'timeoutTurn': {
           // Asal mein alarm ye kaam karta hai, ye sirf backup hai
           if (R.room.game?.moveNo !== Number(d.moveNo)) return { ok: false, reason: 'stale' };
@@ -328,7 +367,7 @@ export class RoomDO extends DurableObject {
       try { await user(this.env, e.uid).addStats(e.inc); } catch (err) { console.error('addStats', err); }
     }
     if (R.room.type === 'public') {
-      const open = R.room.status === 'waiting' ? R.room.openSeats : 0;
+      const open = R.room.status === 'waiting' && R.room.searching ? R.room.openSeats : 0;
       if (!this.lob || this.lob.open !== open) {
         await lobby(this.env).setPublic(R.room.id, open, R.room.createdAt);
         this.lob = { open };

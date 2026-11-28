@@ -73,6 +73,17 @@ window.addEventListener('orientationchange', () => setTimeout(fitStage, 200));
 // Haath ke patte stage se neeche nikalte hain; browser kabhi scroll na kare
 ['scroll'].forEach((ev) => document.getElementById('app').addEventListener(ev, (e) => { e.target.scrollTop = 0; e.target.scrollLeft = 0; }));
 fitStage();
+// Phone ke browser mein: pehle tap pe full screen + landscape lock, taake keyboard bhi landscape mein khule.
+// (Android app mein manifest pehle hi landscape lock karta hai.)
+function lockLandscape() {
+  if (window.Capacitor?.isNativePlatform?.() || document.fullscreenElement) return;
+  if (!matchMedia('(pointer: coarse)').matches || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    .then(() => screen.orientation?.lock?.('landscape'))
+    .then(() => setTimeout(fitStage, 300))
+    .catch(() => {});
+}
+document.addEventListener('pointerup', lockLandscape);
 
 // ---------- table layout ----------
 const CENTER = { x: 400, y: 198 }; // table ke kapre ka beech
@@ -242,6 +253,8 @@ function sortHandNow() {
 
 function onRoom(room) {
   const prev = ui.room;
+  // Party kisi aur table pe chali gayi (Classic matchmaking)
+  if (room?.movedTo && room.players.some((p) => p.uid === ME_ID())) { enterRoom(ui.api, room.movedTo); return; }
   if (!room || room.status === 'closed' || !room.players.some((p) => p.uid === ME_ID())) {
     if (prev && ui.api?.mode === 'online') toast('The table was closed');
     exitRoom();
@@ -652,7 +665,14 @@ function playMine(card) {
 }
 
 const joinPayload = (extra = {}) => ({ name: myName(), avatar: prof().avatar || 0, voice: prof().voice || 'm', ...extra });
-async function quickMatch() { if (!requireName()) return; await act(async () => { const api = await getOnline(); const { roomId } = await api.quickMatch(joinPayload()); enterRoom(api, roomId); }); }
+// Classic: pehle apni table (dost ko + se bulao), Start pe online players dhoonde jate hain
+async function quickMatch() { if (!requireName()) return; await act(async () => { const api = await getOnline(); const { roomId } = await api.classicParty(joinPayload()); enterRoom(api, roomId); }); }
+async function searchMatch() {
+  await act(async () => {
+    const { roomId } = await ui.api.searchMatch({ roomId: ui.roomId });
+    if (roomId && roomId !== ui.roomId) enterRoom(ui.api, roomId);
+  });
+}
 async function createPrivate() { if (!requireName()) return; await act(async () => { const api = await getOnline(); const { roomId } = await api.createPrivateRoom(joinPayload({ maxPlayers: ui.privateSize })); enterRoom(api, roomId); }); }
 async function joinByCode() {
   if (!requireName()) return;
@@ -741,7 +761,8 @@ function countdown(at) {
 async function shareCode() {
   const code = ui.room.code;
   try {
-    if (navigator.share) await navigator.share({ text: `Join my Thulla King table! Code: ${code}` });
+    const text = `Play Thulla King with me! Open the game, tap Play with Friends > Join and enter code: ${code}\nhttps://thulla-king.rekhtaplus.workers.dev`;
+    if (navigator.share) await navigator.share({ text });
     else { await navigator.clipboard.writeText(code); toast('Code copied'); }
   } catch { toast('Code: ' + code); }
 }
@@ -911,8 +932,14 @@ function lobbyView() {
   // seats table ke gird: neeche beech mein pehla, phir ghadi ki ulti taraf
   const POS = { 2: [[50, 86], [50, 14]], 3: [[50, 86], [14, 40], [86, 40]], 4: [[50, 86], [12, 50], [50, 14], [88, 50]],
     5: [[50, 86], [12, 58], [28, 14], [72, 14], [88, 58]], 6: [[50, 86], [12, 62], [16, 18], [50, 10], [84, 18], [88, 62]] }[n] || [];
+  const party = pub && !r.searching; // Classic: Start se pehle
   const seats = POS.map(([x, y], i) => {
     const p = r.players[i];
+    if (party && !p) {
+      return i === 1 && r.players.length < 2
+        ? `<button class="lseat invite" data-act="share" style="left:${x}%;top:${y}%"><div class="av-empty plus">${I.plus}</div><div class="nm">Invite friend</div></button>`
+        : `<div class="lseat" style="left:${x}%;top:${y}%"><div class="av-empty q">?</div><div class="nm dim">Online player</div></div>`;
+    }
     return p
       ? `<div class="lseat in" style="left:${x}%;top:${y}%">${tileOf(p, 58, {})}<div class="nm">${esc(p.name)}</div>
           ${!pub && p.uid === r.hostUid ? '<span class="hosttag">Host</span>' : ''}${!pub && isHost && p.isBot ? `<button class="rm" data-act="rmbot" data-uid="${esc(p.uid)}">✕</button>` : ''}</div>`
@@ -923,14 +950,19 @@ function lobbyView() {
   <div class="lobby">
     <div class="ptop"><button class="back" data-act="leave">${I.back}<span>${pub ? 'Classic Mode' : 'Private Table'}</span></button></div>
     <div class="glass lpanel">
-      ${pub
+      ${party
+        ? `<div class="ptitle">Your table</div>
+           <p class="note">Play with a friend: tap <b>+</b> to invite. Empty seats fill with online players.</p>
+           <div class="row"><button class="btn line sm" data-act="share">${I.share} Invite</button><button class="btn line sm" data-act="copy">${I.copy} ${esc(r.code)}</button></div>
+           ${isHost ? `<button class="btn pri big" data-act="search" ${ui.busy ? 'disabled' : ''}>Start</button>` : `<p class="note">Waiting for ${esc(r.players.find((p) => p.uid === r.hostUid)?.name || 'host')} to start…</p>`}`
+        : pub
         ? `<div class="ptitle">Finding players</div><div class="mmcount"><b>${r.players.length}</b> / ${n}</div><p class="note">The game starts as soon as the table is full.</p>`
         : `<div class="ptitle">Table code</div><div class="codebig">${esc(r.code)}</div>
            <div class="row"><button class="btn line sm" data-act="copy">${I.copy} Copy</button><button class="btn line sm" data-act="share">${I.share} Invite</button></div>
            <p class="note">Friends can join with this code.</p>
            ${isHost ? `<div class="row"><button class="btn line sm" data-act="addbot" ${r.players.length >= n ? 'disabled' : ''}>${I.plus} Add bot</button><button class="btn pri" data-act="start" ${r.players.length >= 2 ? '' : 'disabled'}>Start game</button></div>` : '<p class="note">Waiting for the host to start…</p>'}`}
     </div>
-    <div class="lring"><img class="ltable" src="img/themes/${th.id}/table.webp" alt=""><div class="lcount">${r.players.length} / ${n}</div>${seats}</div>
+    <div class="lring"><img class="ltable" src="img/themes/${th.id}/table.webp" alt="">${party ? '' : `<div class="lcount">${r.players.length} / ${n}</div>`}${seats}</div>
   </div>`;
 }
 
@@ -1343,6 +1375,7 @@ $stage.addEventListener('click', (e) => {
     case 'chatoff': chatOff = !chatOff; store.set('bt_chatoff', chatOff ? '1' : '0'); toast(chatOff ? 'Player chat is off' : 'Player chat is on', 1400); return render();
     case 'music': setMusic(!musicEnabled()); return render();
     case 'leave': return leave();
+    case 'search': return searchMatch();
     case 'share': return shareCode();
     case 'copy': navigator.clipboard?.writeText(ui.room.code).then(() => toast('Code copied'), () => toast('Code: ' + ui.room.code)); return;
     case 'addbot': return act(() => ui.api.addBot(rid));

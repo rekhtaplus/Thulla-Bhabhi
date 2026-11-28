@@ -8,6 +8,7 @@ export const BOT_MS = 1_200; // bot ya autoplay ki chaal
 export const DEAL_MS = 6_500; // pehle game mein intro + baant
 export const MAX_MISSES = 2; // itni baari time khatam ho to bot sambhal leta hai
 export const QUICK_MAX = 4;
+export const PARTY_MAX = 2; // Classic: apne sath aik dost
 export const PRIVATE_MAX = 6;
 export const FILL_AFTER_MS = 8_000; // public table itni der mein na bhare to bots aate hain
 export const FILL_STEP_MS = 2_500;
@@ -56,7 +57,7 @@ export function newRoom({ id, code, type, maxPlayers, host, now = Date.now() }) 
     room: {
       id, code, type, hostUid: host.uid, maxPlayers, players: [host], status: 'waiting', round: 0,
       game: null, result: null, turnDeadline: null, reactions: {}, openSeats: maxPlayers - 1,
-      createdAt: now, updatedAt: now, fillAt: type === 'public' ? now + FILL_AFTER_MS : null,
+      createdAt: now, updatedAt: now, fillAt: null, searching: false, movedTo: null,
     },
     state: null,
   };
@@ -146,10 +147,11 @@ export function join(R, uid, name, prof) {
     touch(R);
     return true;
   }
-  if (room.status !== 'waiting') fail(409, 'This game has already started');
+  if (room.status !== 'waiting' || room.movedTo) fail(409, 'This game has already started');
   if (openSeats(room) <= 0) fail(409, 'This table is full');
+  if (room.type === 'public' && !room.searching && room.players.length >= PARTY_MAX) fail(409, 'Your friend already has a partner');
   room.players.push(newPlayer(uid, name, false, prof));
-  if (room.type === 'public' && room.players.length >= QUICK_MAX) startGame(R);
+  if (room.type === 'public' && room.searching && room.players.length >= room.maxPlayers) startGame(R);
   touch(R);
   return true;
 }
@@ -189,13 +191,48 @@ export function start(R, uid) {
 // Public table: koi na aaye to aik aik kar ke bots, bhar jaye to game shuru
 export function fillTick(R, now = Date.now()) {
   const room = R.room;
-  if (room.type !== 'public' || room.status !== 'waiting' || !room.fillAt || now < room.fillAt - 50) return false;
+  if (room.type !== 'public' || room.status !== 'waiting' || !room.searching || !room.fillAt || now < room.fillAt - 50) return false;
   if (!room.players.some((p) => !p.isBot && !p.left)) return false;
   pushBot(R);
   if (room.players.length >= room.maxPlayers) startGame(R);
   else room.fillAt = now + FILL_STEP_MS;
   touch(R);
   return true;
+}
+
+// Classic: host ne Start dabaya. Players jo is table pe hain (party) unhein bhejo
+export function partyFor(R, uid) {
+  const room = R.room;
+  needHost(R, uid, 'Only the host can start');
+  if (room.type !== 'public' || room.status !== 'waiting' || room.movedTo) fail(409, 'The game has already started');
+  if (room.searching) return null;
+  return room.players.filter((p) => !p.isBot);
+}
+
+// Koi aur table nahi mili: yahi table online players ke liye khul jati hai
+export function startSearch(R, uid, now = Date.now()) {
+  const room = R.room;
+  if (partyFor(R, uid) === null) return;
+  room.searching = true;
+  room.fillAt = now + FILL_AFTER_MS;
+  touch(R);
+}
+
+// Doosri table ki party (1-2 log) is table pe aa jaye
+export function joinMany(R, players) {
+  const room = R.room;
+  if (room.type !== 'public' || room.status !== 'waiting' || !room.searching || room.movedTo) fail(409, 'Table not available');
+  if (openSeats(room) < players.length) fail(409, 'This table is full');
+  for (const p of players) if (!findP(R, p.uid)) room.players.push({ ...p, missed: 0, left: false });
+  if (room.players.length >= room.maxPlayers) startGame(R);
+  touch(R);
+}
+
+// Party doosri table pe chali gayi: apps khud wahan chali jayengi
+export function moveTo(R, roomId) {
+  R.room.movedTo = roomId;
+  R.room.status = 'closed';
+  touch(R);
 }
 
 export function play(R, uid, card) {

@@ -34,6 +34,10 @@ test('public room fills with bots and starts', () => {
   const R = L.newRoom({ id: 'r2', code: 'QWERTY', type: 'public', maxPlayers: 4, host: host() });
   L.join(R, 'u_b', 'Babar', P.freshProfile('Babar'));
   assert.equal(R.room.openSeats, 2);
+  assert.throws(() => L.join(R, 'u_x', 'Extra', {}), /partner/, 'party is only 2');
+  assert.equal(L.fillTick(R, Date.now() + 60000), false, 'no bots before Start');
+  assert.throws(() => L.startSearch(R, 'u_b'), /host/);
+  L.startSearch(R, 'u_a');
   assert.equal(L.fillTick(R, Date.now()), false, 'too early');
   assert.equal(L.fillTick(R, R.room.fillAt), true);
   assert.equal(R.room.players.length, 3);
@@ -44,7 +48,16 @@ test('public room fills with bots and starts', () => {
 
 test('fourth human starts a public game; leaving hands over to a bot', () => {
   const R = L.newRoom({ id: 'r3', code: 'ZXCVBN', type: 'public', maxPlayers: 4, host: host() });
-  for (const u of ['u_b', 'u_c', 'u_d']) L.join(R, u, 'P ' + u, {});
+  L.join(R, 'u_b', 'P b', {});
+  // Doosri table ki party yahan aa jaye
+  const other = L.newRoom({ id: 'r3b', code: 'PARTYY', type: 'public', maxPlayers: 4, host: host('u_c', 'Chand') });
+  L.join(other, 'u_d', 'Dani', {});
+  const party = L.partyFor(other, 'u_c');
+  assert.throws(() => L.joinMany(R, party), /not available/, 'not searching yet');
+  L.startSearch(R, 'u_a');
+  L.joinMany(R, party);
+  L.moveTo(other, 'r3');
+  assert.equal(other.room.movedTo, 'r3');
   assert.equal(R.room.status, 'playing');
   L.leave(R, 'u_a');
   assert.equal(R.room.players[0].left, true);

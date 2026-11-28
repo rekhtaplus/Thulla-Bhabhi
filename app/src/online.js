@@ -107,6 +107,8 @@ export async function createOnlineApi() {
     uid,
     saveProfile: call('saveProfile'),
     quickMatch: call('quickMatch'),
+    classicParty: call('classicParty'),
+    searchMatch: call('searchMatch'),
     createPrivateRoom: call('createPrivateRoom'),
     joinRoom: call('joinRoom'),
     addBot: call('addBot'),
