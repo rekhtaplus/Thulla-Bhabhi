@@ -82,10 +82,10 @@ async function joinInfo(env, uid, d) {
   return { name, prof };
 }
 
-async function createRoom(env, uid, type, maxPlayers, name, prof) {
+async function createRoom(env, uid, type, maxPlayers, name, prof, tableId = null) {
   const id = env.ROOM.newUniqueId().toString();
   const code = await lobby(env).newCode(id);
-  unwrap(await room(env, id).init({ id, code, type, maxPlayers, host: L.newPlayer(uid, name, false, prof) }));
+  unwrap(await room(env, id).init({ id, code, type, maxPlayers, tableId, host: L.newPlayer(uid, name, false, prof) }));
   return { roomId: id, code };
 }
 
@@ -101,22 +101,26 @@ async function api(env, fn, uid, d) {
       return unwrap(await user(env, uid).op(fn, d));
     case 'quickMatch': {
       const { name, prof } = await joinInfo(env, uid, d);
-      for (const c of await lobby(env).candidates()) {
+      for (const c of await lobby(env).candidates('lahore')) {
         const r = await room(env, c.roomId).join(uid, name, prof);
         if (r && r.ok) return { roomId: c.roomId, code: r.code };
       }
-      return createRoom(env, uid, 'public', L.QUICK_MAX, name, prof);
+      return createRoom(env, uid, 'public', L.QUICK_MAX, name, prof, 'lahore');
     }
     case 'classicParty': {
       // Classic: pehle apni table (dost ko bula sakte hain), Start pe online players
+      const table = catalog.findTable(String(d.tableId || 'lahore'));
+      if (!table) throw new L.HttpError(400, 'Choose a table');
       const { name, prof } = await joinInfo(env, uid, d);
-      return createRoom(env, uid, 'public', L.QUICK_MAX, name, prof);
+      if (!catalog.tableUnlocked(prof, table.id)) throw new L.HttpError(403, `${table.name} is locked`);
+      if ((prof.coins || 0) < table.fee) throw new L.HttpError(409, `You need ${table.fee.toLocaleString('en-US')} coins for ${table.name}`);
+      return createRoom(env, uid, 'public', L.QUICK_MAX, name, prof, table.id);
     }
     case 'searchMatch': {
       const own = room(env, d.roomId);
-      const party = unwrap(await own.party(uid)).players;
+      const { players: party, tableId } = unwrap(await own.party(uid));
       if (party) {
-        for (const c of await lobby(env).candidates()) {
+        for (const c of await lobby(env).candidates(tableId)) {
           if (c.roomId === d.roomId || c.openSeats < party.length) continue;
           const r = await room(env, c.roomId).joinMany(party);
           if (r && r.ok) {
@@ -217,20 +221,20 @@ export class LobbyDO extends DurableObject {
   }
   async findCode(code) { return (await this.ctx.storage.get('code:' + code)) || null; }
   async dropCode(code) { await this.ctx.storage.delete('code:' + code); }
-  async setPublic(roomId, openSeats, createdAt) {
+  async setPublic(roomId, openSeats, createdAt, tableId = null) {
     const pub = (await this.ctx.storage.get('pub')) || {};
-    if (openSeats > 0) pub[roomId] = { roomId, openSeats, createdAt };
+    if (openSeats > 0) pub[roomId] = { roomId, openSeats, createdAt, tableId };
     else delete pub[roomId];
     await this.ctx.storage.put('pub', pub);
   }
   // Sab se bhari hui (jaldi shuru hone wali) table pehle
-  async candidates() {
+  async candidates(tableId = null) {
     const pub = (await this.ctx.storage.get('pub')) || {};
     const old = Date.now() - 15 * 60 * 1000;
     let dirty = false;
     for (const [k, v] of Object.entries(pub)) if (v.createdAt < old) { delete pub[k]; dirty = true; }
     if (dirty) await this.ctx.storage.put('pub', pub);
-    return Object.values(pub).sort((a, b) => a.openSeats - b.openSeats || a.createdAt - b.createdAt).slice(0, 5);
+    return Object.values(pub).filter((v) => !tableId || v.tableId === tableId).sort((a, b) => a.openSeats - b.openSeats || a.createdAt - b.createdAt).slice(0, 5);
   }
 }
 
@@ -292,10 +296,10 @@ export class RoomDO extends DurableObject {
     });
   }
 
-  async init({ id, code, type, maxPlayers, host }) {
+  async init({ id, code, type, maxPlayers, host, tableId }) {
     return safe(async () => {
       if (this.R) throw new L.HttpError(409, 'Table already exists');
-      this.R = L.newRoom({ id, code, type, maxPlayers, host });
+      this.R = L.newRoom({ id, code, type, maxPlayers, host, tableId });
       await this.commit([]);
       return { ok: true };
     });
@@ -313,7 +317,7 @@ export class RoomDO extends DurableObject {
   async party(uid) {
     return safe(() => {
       if (!this.R) throw new L.HttpError(404, 'Table not found');
-      return { players: L.partyFor(this.R, uid) };
+      return { players: L.partyFor(this.R, uid), tableId: this.R.room.tableId };
     });
   }
 
@@ -371,7 +375,7 @@ export class RoomDO extends DurableObject {
     if (R.room.type === 'public') {
       const open = R.room.status === 'waiting' && R.room.searching ? R.room.openSeats : 0;
       if (!this.lob || this.lob.open !== open) {
-        await lobby(this.env).setPublic(R.room.id, open, R.room.createdAt);
+        await lobby(this.env).setPublic(R.room.id, open, R.room.createdAt, R.room.tableId);
         this.lob = { open };
         await this.ctx.storage.put('lob', this.lob);
       }

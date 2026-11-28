@@ -131,7 +131,7 @@ const fx = { trick: new Map(), swept: new Set(), gone: new Set(), z: 10 }; // go
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const fmt = (n) => { n = n || 0; return n >= 100000 ? Math.round(n / 1000) + 'K' : n >= 10000 ? (n / 1000).toFixed(1) + 'K' : String(n); };
+const fmt = (n) => { n = n || 0; return n >= 100000 ? Math.round(n / 1000) + 'K' : n >= 10000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n); };
 const voiceOf = (p) => (p?.voice === 'f' ? 'f' : 'm');
 const prof = () => ui.profile || readOfflineProfile();
 const myName = () => (prof().name || ui.name || '').trim();
@@ -184,6 +184,16 @@ function applyDeck() {
 
 function setProfile(p) {
   if (!p) return;
+  const old = ui.profile;
+  if (old && ui.account?.mode === 'online') {
+    const lv0 = levelInfo(old.xp || 0).lvl;
+    const lv1 = levelInfo(p.xp || 0).lvl;
+    if (lv1 > lv0) setTimeout(() => { sfx('coins'); toast(`Level ${lv1}! +${(lv1 - lv0) * catalog.LEVEL_UP_COINS} coins`, 2600); }, 2500);
+    if ((p.stageMax || 0) > (old.stageMax || 0)) {
+      const st = catalog.STAGES[p.stageMax];
+      setTimeout(() => { sfx('win'); toast(`New stage: ${st.name}! +${fmt(st.reward?.coins || 0)} coins${st.reward?.gems ? ` +${st.reward.gems} gems` : ''}`, 3200); }, 5200);
+    }
+  }
   ui.profile = p;
   if (p.name && !ui.name) ui.name = p.name;
   applyDeck();
@@ -671,7 +681,26 @@ function playMine(card) {
 
 const joinPayload = (extra = {}) => ({ name: myName(), avatar: prof().avatar || 0, voice: prof().voice || 'm', ...extra });
 // Classic: pehle apni table (dost ko + se bulao), Start pe online players dhoonde jate hain
-async function quickMatch() { if (!requireName()) return; await act(async () => { const api = await getOnline(); const { roomId } = await api.classicParty(joinPayload()); enterRoom(api, roomId); }); }
+async function quickMatch(tableId, autoSearch = false) {
+  if (!requireName()) return;
+  const t = catalog.findTable(tableId);
+  if (!t) return;
+  if (!catalog.tableUnlocked(prof(), t.id)) { sfx('pop'); return toast(lockText(t)); }
+  if ((prof().coins || 0) < t.fee) { sfx('pop'); return toast(`You need ${fmt(t.fee)} coins for ${t.name}. Try the Lucky Spin or a smaller table.`); }
+  ui.lastTable = t.id;
+  await act(async () => {
+    const api = await getOnline();
+    const { roomId } = await api.classicParty(joinPayload({ tableId: t.id }));
+    enterRoom(api, roomId);
+    if (autoSearch) { const r = await api.searchMatch({ roomId }); if (r.roomId && r.roomId !== roomId) enterRoom(api, r.roomId); }
+  });
+}
+function lockText(t) {
+  const i = catalog.BET_TABLES.indexOf(t);
+  const prev = catalog.BET_TABLES[i - 1];
+  const have = prof().tw?.[prev.id] || 0;
+  return `Win ${t.unlockWins} games on ${prev.name} to unlock ${t.name} (${Math.min(have, t.unlockWins)}/${t.unlockWins})`;
+}
 async function searchMatch() {
   await act(async () => {
     const { roomId } = await ui.api.searchMatch({ roomId: ui.roomId });
@@ -782,6 +811,12 @@ function leave() {
     return;
   }
   leave.armed = 0;
+  const back = ui.room?.type === 'public' ? 'classic' : 'home';
+  leaveQuiet();
+  ui.screen = back;
+  render();
+}
+function leaveQuiet() {
   const api = ui.api;
   const roomId = ui.roomId;
   exitRoom();
@@ -845,7 +880,7 @@ function homeView() {
     </div>
     <div class="hright">
       ${side('spin', 'spin', '🎡', 'Daily Spin', `<span class="htimer ${spinReady ? 'ready' : ''}">${spinReady ? 'FREE' : `<span class="spincd" data-at="${spinNext}">${countdown(spinNext)}</span>`}</span>`)}
-      ${side('soon', 'rewards', '🎁', 'Free Rewards')}
+      ${side('go-roadmap', 'rewards', '🎁', 'Roadmap')}
       ${side('go-store', 'shop', '🏪', 'Shop')}
     </div>
     <div class="hbottom">
@@ -929,6 +964,60 @@ function profileView() {
   </div>`;
 }
 
+// Classic: coin tables. Tap = apni table (dost bula sakte hain), Start = online players
+function classicView() {
+  const p = prof();
+  const cards = catalog.BET_TABLES.map((t, i) => {
+    const open = catalog.tableUnlocked(p, t.id);
+    const wins = p.tw?.[t.id] || 0;
+    const win = catalog.betShare(t.fee, 4);
+    return `<button class="btable ${open ? '' : 'locked'} t${i}" data-act="pick-table" data-t="${t.id}">
+      <span class="btname">${esc(t.name)}</span>
+      <span class="btfee">${I.coin}<b>${fmt(t.fee)}</b></span>
+      <span class="btlbl">Entry</span>
+      <span class="btwin">Win up to <b>+${fmt(win)}</b></span>
+      ${open ? `<span class="btwins">${wins} win${wins === 1 ? '' : 's'}</span>` : `<span class="btlock">${I.lock}<em>${esc(lockText(t))}</em></span>`}
+    </button>`;
+  }).join('');
+  return `
+  <div class="classic">
+    <div class="ptop"><button class="back" data-act="home">${I.back}<span>Classic Mode</span></button>
+      <span class="pill gempill">${I.coin}<b>${fmt(p.coins || 0)}</b></span>
+      <button class="trophypill" data-act="go-roadmap">🏆<b>${p.trophies || 0}</b></button></div>
+    <p class="clnote">Everyone pays the entry. The Bhabhi loses it, and it is shared between the safe players.</p>
+    <div class="btables">${cards}</div>
+  </div>`;
+}
+
+// Roadmap: trophies se stages, har stage ka inaam
+function roadmapView() {
+  const p = prof();
+  const tr = p.trophies || 0;
+  const cur = catalog.stageIndex(tr);
+  const next = catalog.STAGES[cur + 1];
+  const L = levelInfo(p.xp || 0);
+  const nodes = catalog.STAGES.map((st, i) => {
+    const done = i <= cur;
+    const rw = st.reward ? `${st.reward.coins ? `${I.coin}${fmt(st.reward.coins)}` : ''}${st.reward.gems ? ` ${I.gem}${st.reward.gems}` : ''}` : 'Start';
+    return `<div class="rnode ${done ? 'done' : ''} ${i === cur ? 'cur' : ''} s${i}">
+      <div class="rmedal">${['🥉', '🥈', '🥇', '💠', '💎', '👑'][i]}</div>
+      <b>${esc(st.name)}</b><span class="rat">🏆 ${st.at}</span><span class="rrw">${rw}</span>
+      ${i === cur ? '<i class="you">YOU</i>' : ''}</div>`;
+  }).join('<span class="rline"></span>');
+  const pct = next ? Math.round(((tr - catalog.STAGES[cur].at) / (next.at - catalog.STAGES[cur].at)) * 100) : 100;
+  return `
+  <div class="roadmap">
+    <div class="ptop"><button class="back" data-act="home">${I.back}<span>Roadmap</span></button>
+      <span class="trophypill big">🏆<b>${tr}</b></span></div>
+    <div class="rpath">${nodes}</div>
+    <div class="glass rinfo">
+      <div><b>${esc(catalog.STAGES[cur].name)}</b> ${next ? `· ${next.at - tr} trophies to ${esc(next.name)}` : '· Top stage reached!'}</div>
+      <div class="rbar"><i style="width:${pct}%"></i></div>
+      <div class="note">Classic wins +${catalog.TROPHY_WIN} 🏆 · Bhabhi −${catalog.TROPHY_LOSS} 🏆 · Level ${L.lvl}: +${catalog.LEVEL_UP_COINS} coins every new level</div>
+    </div>
+  </div>`;
+}
+
 // Play with Friends: code se join, ya 2-6 players ki table (5, 6 = Premium Room)
 const hasPremium = () => owns('room', 'premium');
 function friendsView() {
@@ -996,8 +1085,8 @@ function lobbyView() {
     <div class="ptop"><button class="back" data-act="leave">${I.back}<span>${pub ? 'Classic Mode' : 'Private Table'}</span></button></div>
     <div class="glass lpanel">
       ${party
-        ? `<div class="ptitle">Your table</div>
-           <p class="note">Play with a friend: tap <b>+</b> to invite. Empty seats fill with online players.</p>
+        ? `<div class="ptitle">${esc(catalog.findTable(r.tableId)?.name || 'Classic')} · ${I.coin}${fmt(r.fee || 0)}</div>
+           <p class="note">Entry ${fmt(r.fee || 0)} coins. Play with a friend: tap <b>+</b> to invite. Empty seats fill with online players.</p>
            <div class="row"><button class="btn line sm" data-act="share">${I.share} Invite</button><button class="btn line sm" data-act="copy">${I.copy} ${esc(r.code)}</button></div>
            ${isHost ? `<button class="btn pri big" data-act="search" ${ui.busy ? 'disabled' : ''}>Start</button>` : `<p class="note">Waiting for ${esc(r.players.find((p) => p.uid === r.hostUid)?.name || 'host')} to start…</p>`}`
         : pub
@@ -1142,8 +1231,13 @@ function resultView() {
   const rows = res.finished.map((u, i) => {
     const p = playerOf(u);
     return `<li class="${u === ME_ID() ? 'mine' : ''}" style="--d:${300 + i * 120}ms"><span class="rk ${medal[i] || ''}">${i + 1}</span>${tileOf(p, 34, { flag: false })}<span class="rn">${esc(p?.name)}${u === ME_ID() ? ' <em>(you)</em>' : ''}</span>
-      <span class="rx">+${res.xp?.[u] || 0} XP</span><span class="rc">${I.coin}<b class="countup" data-to="${res.rewards[u] || 0}">+${res.rewards[u] || 0}</b></span></li>`;
-  }).join('');
+      <span class="rx">+${res.xp?.[u] || 0} XP${res.trophies ? ` · 🏆+${res.trophies[u] || 0}` : ''}</span><span class="rc">${I.coin}<b class="countup" data-to="${res.rewards[u] || 0}">+${res.rewards[u] || 0}</b></span></li>`;
+  }).join('') + (res.bhabhi && res.fee ? (() => {
+    const p = playerOf(res.bhabhi);
+    return `<li class="bhrow ${res.bhabhi === ME_ID() ? 'mine' : ''}" style="--d:${300 + res.finished.length * 120}ms"><span class="rk bh">B</span>${tileOf(p, 34, { flag: false })}<span class="rn">${esc(p?.name)}${res.bhabhi === ME_ID() ? ' <em>(you)</em>' : ''}</span>
+      <span class="rx">🏆${res.trophies?.[res.bhabhi] || 0}</span><span class="rc neg">${I.coin}<b>−${fmt(res.fee)}</b></span></li>`;
+  })() : '');
+  const classicRes = r.type === 'public';
   const title = meBh ? 'Oye hoye! You are the Bhabhi' : res.finished[0] === ME_ID() ? 'You won!' : 'Round over';
   return `
   <div class="overlay result-ov ${meBh ? 'lost' : 'won'}">
@@ -1157,7 +1251,7 @@ function resultView() {
         </div>
         <div class="rank-col">
           <ol class="ranks">${rows}</ol>
-          <div class="row">${isHost ? `<button class="btn pri" data-act="rematch">${I.again} Play again</button>` : '<span class="note">Waiting for the host…</span>'}<button class="btn line" data-act="leave">Home</button></div>
+          <div class="row">${classicRes ? `<button class="btn pri" data-act="again-classic">${I.again} Play again</button>` : isHost ? `<button class="btn pri" data-act="rematch">${I.again} Play again</button>` : '<span class="note">Waiting for the host…</span>'}<button class="btn line" data-act="leave">Home</button></div>
         </div>
       </div>
     </div>
@@ -1298,6 +1392,8 @@ function screenOf() {
   if (s0 === 'table' && ui.room?.game) return 'table';
   if (s0 === 'profile') return 'profile';
   if (s0 === 'friends') return 'friends';
+  if (s0 === 'classic') return 'classic';
+  if (s0 === 'roadmap') return 'roadmap';
   return 'home';
 }
 
@@ -1324,6 +1420,8 @@ function renderNow() {
   else if (screen === 'table' && ui.room?.game) parts = tableView();
   else if (screen === 'profile') parts = { main: profileView() };
   else if (screen === 'friends') parts = { main: friendsView() };
+  else if (screen === 'classic') parts = { main: classicView() };
+  else if (screen === 'roadmap') parts = { main: roadmapView() };
   else { screen = 'home'; parts = { main: homeView() }; }
   $stage.dataset.screen = screen;
   $app.dataset.screen = screen;
@@ -1388,7 +1486,10 @@ $stage.addEventListener('click', (e) => {
   const rid = { roomId: ui.roomId };
   const needOnline = () => { if (!isConfigured()) { toast('Online play unlocks once the server is set up. Try Play with Bots for now.'); return true; } return false; };
   switch (a) {
-    case 'quick': if (needOnline()) return; return quickMatch();
+    case 'quick': if (needOnline()) return; ui.screen = 'classic'; return render();
+    case 'pick-table': return quickMatch(el.dataset.t);
+    case 'go-roadmap': ui.screen = 'roadmap'; return render();
+    case 'again-classic': { const t = ui.room?.tableId || ui.lastTable; leaveQuiet(); return quickMatch(t, true); }
     case 'm-private': if (needOnline()) return; ui.modal = 'private'; return render();
     case 'm-join': if (needOnline()) return; ui.modal = 'join'; render(); return setTimeout(() => document.getElementById('code')?.focus(), 60);
     case 'm-offline': ui.modal = 'offline'; return render();

@@ -52,12 +52,14 @@ function botProfile(avatar) {
   };
 }
 
-export function newRoom({ id, code, type, maxPlayers, host, now = Date.now() }) {
+export function newRoom({ id, code, type, maxPlayers, host, tableId = null, now = Date.now() }) {
+  const table = type === 'public' ? catalog.findTable(tableId) || catalog.BET_TABLES[0] : null;
   return {
     room: {
       id, code, type, hostUid: host.uid, maxPlayers, players: [host], status: 'waiting', round: 0,
       game: null, result: null, turnDeadline: null, reactions: {}, openSeats: maxPlayers - 1,
       createdAt: now, updatedAt: now, fillAt: null, searching: false, movedTo: null,
+      tableId: table?.id || null, fee: table?.fee || 0,
     },
     state: null,
   };
@@ -110,19 +112,31 @@ function applyMove(R, after, players = R.room.players) {
 
   const rewards = {};
   const xp = {};
-  after.finished.forEach((uid, i) => { rewards[uid] = i === 0 ? 100 : 40; xp[uid] = i === 0 ? 50 : 30; });
-  if (after.bhabhi) { rewards[after.bhabhi] = 0; xp[after.bhabhi] = 10; }
+  const trophies = {};
+  const classic = room.type === 'public';
+  const share = classic && after.bhabhi ? catalog.betShare(room.fee, players.length) : 0;
+  after.finished.forEach((uid, i) => {
+    rewards[uid] = classic ? share : i === 0 ? 100 : 40;
+    xp[uid] = i === 0 ? 50 : 30;
+    if (classic) trophies[uid] = catalog.TROPHY_WIN;
+  });
+  if (after.bhabhi) {
+    rewards[after.bhabhi] = classic ? -room.fee : 0;
+    xp[after.bhabhi] = 10;
+    if (classic) trophies[after.bhabhi] = -catalog.TROPHY_LOSS;
+  }
   room.status = 'finished';
-  room.result = { finished: after.finished, bhabhi: after.bhabhi, rewards, xp };
+  room.result = { finished: after.finished, bhabhi: after.bhabhi, rewards, xp, ...(classic ? { trophies, fee: room.fee } : {}) };
   const effects = [];
   room.players = players.map((p) => {
     const inc = {
       coins: rewards[p.uid] || 0, xp: xp[p.uid] || 0, games: 1,
       wins: after.finished[0] === p.uid ? 1 : 0, bhabhiCount: p.uid === after.bhabhi ? 1 : 0,
+      ...(classic ? { trophies: trophies[p.uid] || 0, table: room.tableId, tableWin: p.uid !== after.bhabhi && after.finished.includes(p.uid) ? 1 : 0 } : {}),
     };
     if (!p.isBot && !p.claimed) effects.push({ uid: p.uid, inc });
     return {
-      ...p, coins: (p.coins || 0) + inc.coins, xp: (p.xp || 0) + inc.xp, games: (p.games || 0) + 1,
+      ...p, coins: Math.max(0, (p.coins || 0) + inc.coins), xp: (p.xp || 0) + inc.xp, games: (p.games || 0) + 1,
       wins: (p.wins || 0) + inc.wins, bhabhiCount: (p.bhabhiCount || 0) + inc.bhabhiCount,
     };
   });
@@ -150,6 +164,7 @@ export function join(R, uid, name, prof) {
   if (room.status !== 'waiting' || room.movedTo) fail(409, 'This game has already started');
   if (openSeats(room) <= 0) fail(409, 'This table is full');
   if (room.type === 'public' && !room.searching && room.players.length >= PARTY_MAX) fail(409, 'Your friend already has a partner');
+  if (room.fee && (prof.coins || 0) < room.fee) fail(409, `You need ${room.fee.toLocaleString('en-US')} coins for this table`);
   room.players.push(newPlayer(uid, name, false, prof));
   if (room.type === 'public' && room.searching && room.players.length >= room.maxPlayers) startGame(R);
   touch(R);
@@ -288,7 +303,12 @@ export function leave(R, uid) {
     const done = room.game?.finished?.includes(uid);
     if (done && !me.claimed) {
       const rw = engine.rewardFor(room.game.finished, null, uid);
-      effects.push({ uid, inc: { coins: rw.coins, xp: rw.xp, games: 1, wins: room.game.finished[0] === uid ? 1 : 0, bhabhiCount: 0 } });
+      const classic = room.type === 'public';
+      effects.push({ uid, inc: {
+        coins: classic ? catalog.betShare(room.fee, room.players.length) : rw.coins, xp: rw.xp, games: 1,
+        wins: room.game.finished[0] === uid ? 1 : 0, bhabhiCount: 0,
+        ...(classic ? { trophies: catalog.TROPHY_WIN, table: room.tableId, tableWin: 1 } : {}),
+      } });
     }
     // Beech mein chhora: bot us ki jagah khelega
     room.players = room.players.map((p) => (p.uid === uid ? { ...p, left: true, autoplay: true, claimed: p.claimed || !!done } : p));
@@ -305,6 +325,7 @@ export function leave(R, uid) {
 
 export function rematch(R, uid) {
   needHost(R, uid, 'Only the host can start a rematch');
+  if (R.room.type === 'public') fail(409, 'Start a new Classic game');
   if (R.room.status !== 'finished') fail(409, 'The game is not over yet');
   R.room.players = R.room.players.filter((p) => !p.left);
   if (R.room.players.length < 2) {

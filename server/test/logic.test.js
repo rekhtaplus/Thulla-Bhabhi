@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/logic.js';
 import * as P from '../src/profile.js';
+import * as catalog from '../../shared/catalog.js';
 
 const host = (uid = 'u_a', name = 'Ali') => L.newPlayer(uid, name, false, P.freshProfile(name));
 
@@ -48,10 +49,10 @@ test('public room fills with bots and starts', () => {
 
 test('fourth human starts a public game; leaving hands over to a bot', () => {
   const R = L.newRoom({ id: 'r3', code: 'ZXCVBN', type: 'public', maxPlayers: 4, host: host() });
-  L.join(R, 'u_b', 'P b', {});
+  L.join(R, 'u_b', 'P b', { coins: 500 });
   // Doosri table ki party yahan aa jaye
   const other = L.newRoom({ id: 'r3b', code: 'PARTYY', type: 'public', maxPlayers: 4, host: host('u_c', 'Chand') });
-  L.join(other, 'u_d', 'Dani', {});
+  L.join(other, 'u_d', 'Dani', { coins: 500 });
   const party = L.partyFor(other, 'u_c');
   assert.throws(() => L.joinMany(R, party), /not available/, 'not searching yet');
   L.startSearch(R, 'u_a');
@@ -86,4 +87,39 @@ test('profile: buy, equip, spin cooldown', () => {
   const r = P.spin(p);
   assert.ok(r.nextAt > Date.now());
   assert.throws(() => P.spin(p), /not ready/);
+});
+
+test('classic bet: Bhabhi pays, safe players share, trophies and table wins', () => {
+  const R = L.newRoom({ id: 'r9', code: 'BETBET', type: 'public', maxPlayers: 4, tableId: 'karachi', host: host() });
+  assert.equal(R.room.fee, 500);
+  assert.throws(() => L.join(R, 'u_p', 'Poor', { coins: 100 }), /500 coins/);
+  L.startSearch(R, 'u_a');
+  for (let i = 0; i < 3; i++) L.fillTick(R, R.room.fillAt);
+  assert.equal(R.room.status, 'playing');
+  let effects = [];
+  let g = 0;
+  while (R.room.status === 'playing' && g++ < 500) effects = L.timeoutTurn(R, R.room.turnDeadline + 1) || effects;
+  const res = R.room.result;
+  const me = effects[0].inc;
+  if (res.bhabhi === 'u_a') { assert.equal(me.coins, -500); assert.equal(me.trophies, -5); assert.equal(me.tableWin, 0); }
+  else { assert.equal(me.coins, 166); assert.equal(me.trophies, 3); assert.equal(me.tableWin, 1); }
+  assert.throws(() => L.rematch(R, 'u_a'), /new Classic/);
+});
+
+test('profile: level up coins, stage rewards once, table unlock', () => {
+  const p = P.freshProfile('Ali');
+  P.addStats(p, { xp: 40, coins: 0 });
+  assert.equal(p.coins, 600, 'level 2 gives 100 coins');
+  P.addStats(p, { trophies: 50 });
+  assert.equal(p.stageMax, 1);
+  assert.equal(p.coins, 1100, 'silver reward');
+  P.addStats(p, { trophies: -20 });
+  P.addStats(p, { trophies: 20 });
+  assert.equal(p.coins, 1100, 'no double reward');
+  P.addStats(p, { coins: -5000 });
+  assert.equal(p.coins, 0);
+  assert.equal(catalog.tableUnlocked(p, 'karachi'), false);
+  for (let i = 0; i < 3; i++) P.addStats(p, { table: 'lahore', tableWin: 1 });
+  assert.equal(catalog.tableUnlocked(p, 'karachi'), true);
+  assert.equal(catalog.tableUnlocked(p, 'islamabad'), false);
 });

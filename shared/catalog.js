@@ -127,3 +127,42 @@ export const BOT_NAMES = {
   m: ['Bilal', 'Faisal', 'Usman', 'Kamran', 'Hamza', 'Zain'],
   f: ['Ayesha', 'Saima', 'Hina', 'Sana', 'Mehwish', 'Rubina'],
 };
+
+// ---------- Classic: coin bet tables ----------
+// Har player entry fee lagata hai. Safe players ki fee wapas + Bhabhi ki fee un mein barabar.
+// Bhabhi ki poori fee doob jati hai. Agli table: pichli pe itne games jeeto (Bhabhi na bano).
+export const BET_TABLES = [
+  { id: 'lahore', name: 'Lahore', fee: 100, unlockWins: 0 },
+  { id: 'karachi', name: 'Karachi', fee: 500, unlockWins: 3 },
+  { id: 'islamabad', name: 'Islamabad', fee: 2000, unlockWins: 3 },
+  { id: 'dubai', name: 'Dubai', fee: 10000, unlockWins: 4 },
+  { id: 'london', name: 'London', fee: 50000, unlockWins: 5 },
+];
+export const findTable = (id) => BET_TABLES.find((t) => t.id === id) || null;
+export function tableUnlocked(p, id) {
+  const i = BET_TABLES.findIndex((t) => t.id === id);
+  if (i < 0) return false;
+  if (i === 0) return true;
+  return (p?.tw?.[BET_TABLES[i - 1].id] || 0) >= BET_TABLES[i].unlockWins;
+}
+// Aik safe player ko Bhabhi ki fee mein se kitna milta hai
+export const betShare = (fee, players) => (players > 1 ? Math.floor(fee / (players - 1)) : 0);
+
+// ---------- Roadmap: trophies ----------
+export const TROPHY_WIN = 3;
+export const TROPHY_LOSS = 5;
+export const STAGES = [
+  { id: 'bronze', name: 'Bronze', at: 0, reward: null },
+  { id: 'silver', name: 'Silver', at: 45, reward: { coins: 500 } },
+  { id: 'gold', name: 'Gold', at: 120, reward: { coins: 1500, gems: 5 } },
+  { id: 'platinum', name: 'Platinum', at: 240, reward: { coins: 4000, gems: 10 } },
+  { id: 'diamond', name: 'Diamond', at: 420, reward: { coins: 10000, gems: 20 } },
+  { id: 'king', name: 'Thulla King', at: 700, reward: { coins: 25000, gems: 50 } },
+];
+export function stageIndex(trophies) {
+  let i = 0;
+  STAGES.forEach((s, k) => { if ((trophies || 0) >= s.at) i = k; });
+  return i;
+}
+// XP level barhne pe har naye level ka inaam
+export const LEVEL_UP_COINS = 100;
