@@ -106,3 +106,26 @@ export function addStats(p, inc) {
   }
   return p;
 }
+
+// ---------- Report (Google Play UGC policy) ----------
+// 3 alag players report karein to: chat 24 ghante band, aur naam ki report pe naam reset
+export const REPORT_LIMIT = 3;
+export const REPORT_REASONS = ['chat', 'name', 'cheating', 'other'];
+export function addReport(p, fromUid, reason, now = Date.now()) {
+  const list = (p.reports || []).filter((r) => now - r.t < 30 * 864e5); // 30 din purani reports hata do
+  if (list.some((r) => r.from === fromUid && r.reason === reason)) return { ok: true, already: true };
+  list.push({ from: fromUid, reason, t: now });
+  p.reports = list.slice(-50);
+  const count = (why) => new Set(list.filter((r) => why.includes(r.reason)).map((r) => r.from)).size;
+  let action = null;
+  if (count(['chat', 'other']) >= REPORT_LIMIT && (p.chatBanUntil || 0) < now) {
+    p.chatBanUntil = now + 864e5;
+    action = 'chat-paused';
+  }
+  if (reason === 'name' && count(['name']) >= REPORT_LIMIT) {
+    p.name = 'Player' + String(1000 + Math.floor(Math.random() * 9000));
+    p.reports = p.reports.filter((r) => r.reason !== 'name');
+    action = 'name-reset';
+  }
+  return { ok: true, action };
+}

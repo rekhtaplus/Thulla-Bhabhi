@@ -135,3 +135,21 @@ test('profile: rewards wait for claim, stage once, table unlock, streak', () => 
   assert.equal(p.pending.at(-1).kind, 'spin');
   assert.ok(s.prize.coins || s.prize.gems);
 });
+
+test('reports: 3 different players pause chat; name reports reset the name', () => {
+  const p = P.freshProfile('BadName');
+  P.addReport(p, 'u_r1', 'chat');
+  P.addReport(p, 'u_r1', 'chat');
+  P.addReport(p, 'u_r2', 'chat');
+  assert.ok(!p.chatBanUntil, 'same reporter counts once');
+  const r = P.addReport(p, 'u_r3', 'chat');
+  assert.equal(r.action, 'chat-paused');
+  assert.ok(p.chatBanUntil > Date.now());
+  for (const u of ['u_a1', 'u_a2', 'u_a3']) P.addReport(p, u, 'name');
+  assert.match(p.name, /^Player\d{4}$/);
+  // Room: paused player cannot send custom text, quick chat still works
+  const R = L.newRoom({ id: 'r5', code: 'CHATBN', type: 'private', maxPlayers: 2, host: L.newPlayer('u_a', 'Ali', false, p) });
+  assert.throws(() => L.reaction(R, 'u_a', 't:hello'), /paused/);
+  L.reaction(R, 'u_a', 'c1');
+  assert.equal(L.publicRoom(R.room).players[0].chatBan, undefined);
+});

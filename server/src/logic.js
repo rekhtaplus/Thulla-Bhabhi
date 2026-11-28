@@ -40,6 +40,7 @@ export function newPlayer(uid, name, isBot = false, prof = {}) {
     wins: prof.wins || 0,
     bhabhiCount: prof.bhabhiCount || 0,
     emotes: isBot ? [] : (prof.owned?.[catalog.KINDS.emote.key] || []).map(String),
+    chatBan: isBot ? 0 : prof.chatBanUntil || 0,
   };
 }
 
@@ -341,6 +342,7 @@ export function reaction(R, uid, r) {
   r = String(r || '');
   const me = needPlayer(R, uid);
   if (!catalog.validReaction(r)) fail(400, 'This reaction is not allowed');
+  if (r.startsWith('t:') && (me.chatBan || 0) > Date.now()) fail(403, 'Your chat is paused because other players reported it. You can still use quick chat and emotes.');
   if (r[0] === 'e' && !catalog.owns({ owned: { emotes: me.emotes || [] } }, 'emote', Number(r.slice(1)))) fail(403, 'This emote is locked');
   const last = R.room.reactions[uid]?.t || 0;
   if (Date.now() - last < 1200) fail(429, 'Slow down a little');
@@ -351,5 +353,5 @@ export function reaction(R, uid, r) {
 // Client ko jane wala room (players ki emote list nahi)
 export function publicRoom(room) {
   const { fillAt, ...rest } = room;
-  return { ...rest, players: room.players.map(({ emotes, ...p }) => p) };
+  return { ...rest, players: room.players.map(({ emotes, chatBan, ...p }) => p) };
 }

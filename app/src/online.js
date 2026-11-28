@@ -127,8 +127,11 @@ export async function createOnlineApi() {
     equipItem: call('equipItem'),
     spinWheel: call('spinWheel'),
     claimReward: call('claimReward'),
+    reportPlayer: call('reportPlayer'),
+    deleteAccount: call('deleteAccount'),
     watchRoom: (roomId, cb) => roomSub(roomId, 'room', cb),
     watchHand: (roomId, cb) => roomSub(roomId, 'hand', cb),
     watchProfile: (cb) => liveSocket('/ws/user', token, (m) => { if (m.t === 'profile') cb(m.p || null); }),
+    forget: () => { try { localStorage.removeItem(AUTH_KEY); } catch {} },
   };
 }

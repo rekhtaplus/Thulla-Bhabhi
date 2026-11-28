@@ -94,7 +94,23 @@ async function api(env, fn, uid, d) {
   switch (fn) {
     case 'saveProfile': {
       const name = L.cleanName(d.name);
-      unwrap(await user(env, uid).ensure(name, d.avatar, d.voice, d.cc));
+      unwrap(await user(env, uid).ensure(name, d.avatar, d.voice, d.cc, d.terms));
+      return { ok: true };
+    }
+    case 'reportPlayer': {
+      const target = String(d.uid || '');
+      const reason = String(d.reason || '');
+      if (!P.REPORT_REASONS.includes(reason)) throw new L.HttpError(400, 'Choose a reason');
+      if (!/^u_[a-z0-9]{12,32}$/.test(target) || target === uid) throw new L.HttpError(400, 'This player cannot be reported');
+      const res = unwrap(await user(env, target).report(uid, reason));
+      // Moderation ke liye record (room, waqt, aakhri chat)
+      await lobby(env).logReport({ from: uid, to: target, reason, roomId: String(d.roomId || ''), text: String(d.text || '').slice(0, 60), action: res.action || null, t: Date.now() });
+      return { ok: true };
+    }
+    case 'deleteAccount': {
+      // Google Play aur App Store: account aur saara data delete
+      if (d.roomId) { try { await room(env, d.roomId).act('leaveRoom', uid, {}); } catch {} }
+      unwrap(await user(env, uid).wipe());
       return { ok: true };
     }
     case 'buyItem': case 'equipItem': case 'spinWheel': case 'claimReward':
@@ -160,6 +176,11 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (path === '/api/health') return json({ ok: true, t: Date.now() });
+      // Moderation: reports dekhna (ADMIN_KEY Cloudflare secret se)
+      if (path === '/api/admin/reports') {
+        if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return json({ error: 'Not allowed' }, 403);
+        return json({ reports: (await lobby(env).reports()).reverse() });
+      }
       if (path === '/api/register' && request.method === 'POST') {
         const uid = 'u_' + randomId(16);
         return json({ uid, token: await makeToken(env, uid) });
@@ -219,6 +240,12 @@ export class LobbyDO extends DurableObject {
     }
     throw new Error('no free code');
   }
+  async logReport(r) {
+    const list = (await this.ctx.storage.get('reports')) || [];
+    list.push(r);
+    await this.ctx.storage.put('reports', list.slice(-500));
+  }
+  async reports() { return (await this.ctx.storage.get('reports')) || []; }
   async findCode(code) { return (await this.ctx.storage.get('code:' + code)) || null; }
   async dropCode(code) { await this.ctx.storage.delete('code:' + code); }
   async setPublic(roomId, openSeats, createdAt, tableId = null) {
@@ -247,14 +274,22 @@ export class UserDO extends DurableObject {
   }
   async save() {
     await this.ctx.storage.put('p', this.p);
-    const msg = JSON.stringify({ t: 'profile', p: this.p });
+    const msg = JSON.stringify({ t: 'profile', p: this.view() });
     for (const ws of this.ctx.getWebSockets()) send(ws, msg);
   }
-  async ensure(name, avatar, voice, cc) {
+  // Player ko apna profile bhejo, lekin kis ne report kiya woh nahi
+  view() {
+    if (!this.p) return null;
+    const { reports, ...rest } = this.p;
+    return rest;
+  }
+  async ensure(name, avatar, voice, cc, terms) {
     return safe(async () => {
       if (!this.p) this.p = P.freshProfile(name);
       const before = JSON.stringify(this.p);
+      // Naam report hone ke baad reset hua ho to purana naam wapas nahi lagta jab tak player khud na badle
       P.update(this.p, { name, avatar, voice, cc });
+      if (terms && !this.p.termsAt) this.p.termsAt = Date.now();
       if (JSON.stringify(this.p) !== before || !(await this.ctx.storage.get('p'))) await this.save();
       return this.p;
     });
@@ -271,15 +306,31 @@ export class UserDO extends DurableObject {
       return res;
     });
   }
+  async report(fromUid, reason) {
+    return safe(async () => {
+      if (!this.p) throw new L.HttpError(404, 'Player not found');
+      const res = P.addReport(this.p, fromUid, reason);
+      await this.save();
+      return res;
+    });
+  }
+  async wipe() {
+    return safe(async () => {
+      for (const ws of this.ctx.getWebSockets()) { try { ws.send(JSON.stringify({ t: 'profile', p: null, deleted: true })); ws.close(1000, 'deleted'); } catch {} }
+      this.p = null;
+      await this.ctx.storage.deleteAll();
+      return { ok: true };
+    });
+  }
   async addStats(inc) {
-    if (!this.p) this.p = P.freshProfile('');
+    if (!this.p) return false; // account delete ho chuka
     P.addStats(this.p, inc);
     await this.save();
     return true;
   }
   async fetch(request) {
     const { client, server } = acceptSocket(this.ctx, request);
-    send(server, JSON.stringify({ t: 'profile', p: this.p }));
+    send(server, JSON.stringify({ t: 'profile', p: this.view() }));
     return new Response(null, { status: 101, webSocket: client });
   }
   async webSocketMessage() {}

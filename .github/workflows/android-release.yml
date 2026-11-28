@@ -1,0 +1,74 @@
+# Play Store ke liye signed release (AAB). Haath se chalta hai: Actions > "Android release (Play Store)" > Run workflow.
+# Zaroori secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Nateeja: Artifacts > thulla-king-aab (Play Console mein upload hone wali .aab file)
+name: Android release (Play Store)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version naam (jaise 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Packages install
+        run: npm ci
+
+      - name: Web build
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+        run: npm run build
+
+      - name: Android project banao
+        run: |
+          npx cap add android
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#4a10a0' --splashBackgroundColor '#2a7ee6' || true
+          sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /' android/app/src/main/AndroidManifest.xml
+          # Har release ka naya version code (Play Store purana number dobara nahi leta)
+          sed -i "s/versionCode [0-9]*/versionCode $((100 + ${{ github.run_number }}))/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ github.event.inputs.version_name }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName\|targetSdk" android/app/build.gradle android/variables.gradle || true
+          npx cap sync android
+
+      - name: AAB build (release)
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease
+
+      - name: Upload key se sign
+        working-directory: app/android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PASS" -keypass "$KEY_PASS" -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" "$KEY_ALIAS"
+          jarsigner -verify "$AAB" | tail -1
+          mkdir -p ../out && cp "$AAB" ../out/thulla-king-${{ github.event.inputs.version_name }}.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thulla-king-aab
+          path: app/out/*.aab

@@ -919,3 +919,13 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .rmat b { font: 400 17px 'Lilita One'; color: #fff; }
 .rmrules { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 34px; padding: 8px 26px; border-radius: 16px; background: rgba(10, 20, 50, .75); font: 400 18px 'Lilita One'; color: #fff; white-space: nowrap; }
 .rmrules b { font-weight: 400; color: #ffe066; }
+
+/* Terms gate, report, delete */
+.termsbox .links { text-align: center; font: 800 14px var(--sans); }
+.termsbox .links a { color: var(--gblue, #1f68cc); text-decoration: underline; }
+.agree { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 12px; font: 700 13px var(--sans); color: #1f2a44; text-align: left; }
+.agree input { width: 22px; height: 22px; flex: none; accent-color: #2fbf4a; }
+.reasons { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.modrow { gap: 8px; margin-top: 8px; }
+.btn.danger { color: #fff; background: linear-gradient(#ff6b7d, #e0283f); border-color: #b51d32; box-shadow: 0 3px 0 #8f1424; }
+.btn.line.danger { color: #e0283f; background: #fff; border-color: #f3b3bb; box-shadow: none; }

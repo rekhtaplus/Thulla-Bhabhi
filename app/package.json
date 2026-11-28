@@ -12,16 +12,17 @@
     "ios": "vite build && npx cap sync ios && npx cap open ios"
   },
   "dependencies": {
-    "@capacitor/android": "^7.0.0",
-    "@capacitor/core": "^7.0.0",
-    "@capacitor/ios": "^7.0.0",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@fontsource/lilita-one": "^5.3.0",
     "@fontsource/manrope": "^5.3.0",
     "@fontsource/nunito": "^5.3.0",
     "@fontsource/playfair-display": "^5.3.0"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.0",
+    "@capacitor/cli": "^8.6.3",
     "vite": "^6.0.0"
   }
 }

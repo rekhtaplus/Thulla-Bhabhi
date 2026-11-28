@@ -14,6 +14,8 @@ import { I } from './art/icons.js';
 import { sfx, unlockAudio, soundOn, setSound, thullaVoice, playMusic, musicEnabled, setMusic } from './sound.js';
 import { createOfflineApi, offlineAccount, readOfflineProfile } from './offline.js';
 import { createOnlineApi, isConfigured } from './online.js';
+import { SERVER_URL } from './server-config.js';
+import { App as CapApp } from '@capacitor/app';
 
 // ---------- storage ----------
 const store = {
@@ -719,7 +721,7 @@ async function saveName() {
   ui.name = v;
   store.set('bt_name', v);
   ui.profile = { ...prof(), name: v };
-  await ui.account.saveProfile({ name: v }).catch(() => {});
+  await ui.account.saveProfile({ name: v, terms: termsOk() }).catch(() => {});
   if (ui.modal === 'name') ui.modal = null;
   toast('Name saved');
   render();
@@ -875,19 +877,13 @@ function homeView() {
     </div>
 
     <div class="hleft">
-      ${side('soon', 'premium', '👑', 'Premium')}
-      ${side('soon', 'noads', '📺', 'Remove Ads')}
     </div>
     <div class="hright">
       ${side('spin', 'spin', '🎡', 'Daily Spin', `<span class="htimer ${spinReady ? 'ready' : ''}">${spinReady ? 'FREE' : `<span class="spincd" data-at="${spinNext}">${countdown(spinNext)}</span>`}</span>`)}
-      ${side('soon', 'rewards', '🎁', 'Free Rewards')}
       ${side('go-store', 'shop', '🏪', 'Shop')}
     </div>
     <div class="hbottom">
-      ${side('soon', 'bonus', '📅', 'Daily Bonus')}
       ${side('invite', 'invite', '💌', 'Invite')}
-      ${side('soon', 'coins', '💰', 'Free Coins')}
-      ${side('soon', 'leaderboard', '🏅', 'Leaderboard')}
     </div>
   </div>`;
 }
@@ -898,7 +894,9 @@ function menuView(inGame) {
     ${inGame ? `<button data-act="chatoff">${chatOff ? I.soundOff : I.chat}<span>Player chat ${chatOff ? 'off' : 'on'}</span></button>` : ''}
     <button data-act="music">${musicEnabled() ? I.soundOn : I.soundOff}<span>Music ${musicEnabled() ? 'on' : 'off'}</span></button>
     <button data-act="m-rules">${I.book}<span>How to play</span></button>
-    ${inGame ? `<button data-act="leave" class="danger">${I.exit}<span>Leave table</span></button>` : ''}
+    ${inGame ? `<button data-act="leave" class="danger">${I.exit}<span>Leave table</span></button>` : `<button data-act="open-terms">${I.book}<span>Terms of Use</span></button>
+    <button data-act="open-privacy">${I.book}<span>Privacy Policy</span></button>
+    <button data-act="m-delete" class="danger">${I.close}<span>Delete account</span></button>`}
   </div>`;
 }
 
@@ -1368,6 +1366,15 @@ function modalView() {
     const cur = prof().cc || avatarInfo(prof().avatar || 0).cc;
     return wrap('Choose your country', `<div class="ccgrid">${catalog.COUNTRIES.map(([c, n]) => `<button class="${c === cur ? 'on' : ''}" data-act="set-cc" data-cc="${c}"><i>${flagEmoji(c)}</i><span>${esc(n)}</span></button>`).join('')}</div>`, 'wide');
   }
+  if (m === 'terms') {
+    return `<div class="overlay"><div class="glass modal termsbox"><div class="ptitle">Welcome to Thulla King</div><div class="mbody">
+      <p class="note">Before you play, please read and accept our rules. Be respectful at the table: no abuse, hate, sexual content, spam or cheating. You can block and report any player.</p>
+      <p class="links"><a href="#" data-act="open-terms">Terms of Use</a> · <a href="#" data-act="open-privacy">Privacy Policy</a></p>
+      <label class="agree"><input type="checkbox" id="agree"> I am 13 or older and I agree to the Terms of Use and Privacy Policy</label>
+      <button class="btn pri wide" data-act="accept-terms">Continue</button></div></div></div>`;
+  }
+  if (m === 'delete') return wrap('Delete account', `<p class="note">This permanently deletes your profile, coins, gems, keys, trophies, items and stats from our server and this phone. It cannot be undone.</p>
+    <button class="btn pri wide danger" data-act="delete-account" ${ui.busy ? 'disabled' : ''}>Delete my account forever</button><button class="btn line wide" data-act="close">Cancel</button>`);
   if (m === 'name') return wrap('Choose your name', `<input id="name" class="input" maxlength="16" placeholder="Your name" value="${esc(myName())}" /><button class="btn pri wide" data-act="save-name">Continue</button>`);
   if (m === 'private') return wrap('Private Table', `<p class="note">How many seats?</p><div class="chips">${[2, 3, 4, 5, 6].map((n) => `<button class="chipbtn ${n === ui.privateSize ? 'on' : ''}" data-act="psize" data-n="${n}">${n}</button>`).join('')}</div><button class="btn pri wide" data-act="private">Create table</button>`);
   if (m === 'premium') {
@@ -1406,7 +1413,14 @@ function modalView() {
         <span class="chip">${I.coin}${(p.coins || 0).toLocaleString('en-US')}</span>
         <div class="stats4 sm"><div><b>${p.games || 0}</b><span>Games</span></div><div><b>${p.wins || 0}</b><span>Wins</span></div><div><b>${pct}%</b><span>Win rate</span></div><div><b>${p.bhabhiCount || 0}</b><span>Bhabhi</span></div></div>
         ${p.isBot ? '<p class="note">Computer player</p>' : ''}
-        ${!isMe && ui.room ? `<button class="btn ${muted.has(m.uid) ? 'pri' : 'line'} sm mutebtn" data-act="mute" data-uid="${esc(m.uid)}">${muted.has(m.uid) ? I.soundOn + ' Unmute chat' : I.soundOff + ' Mute chat'}</button>` : ''}</div></div>`);
+        ${!isMe && ui.room ? `<div class="row modrow"><button class="btn ${muted.has(m.uid) ? 'pri' : 'line'} sm" data-act="mute" data-uid="${esc(m.uid)}">${muted.has(m.uid) ? I.soundOn + ' Unblock' : I.soundOff + ' Block'}</button>${p.isBot ? '' : `<button class="btn line sm danger" data-act="m-report" data-uid="${esc(m.uid)}">⚑ Report</button>`}</div>
+          <p class="note">Block hides this player's chat and emotes for you.</p>` : ''}</div></div>`);
+  }
+  if (m.type === 'report') {
+    const p = playerOf(m.uid);
+    const reasons = [['chat', 'Abusive or offensive chat'], ['name', 'Offensive name'], ['cheating', 'Cheating or unfair play'], ['other', 'Something else']];
+    return wrap(`Report ${esc(p?.name || 'player')}`, `<p class="note">Our team reviews every report. Players reported by several people lose chat or get their name reset.</p>
+      <div class="reasons">${reasons.map(([id, label]) => `<button class="btn line wide" data-act="report" data-uid="${esc(m.uid)}" data-r="${id}">${label}</button>`).join('')}</div>`);
   }
   return '';
 }
@@ -1588,7 +1602,7 @@ $stage.addEventListener('click', (e) => {
     case 'spin': ui.spin.prize = null; ui.modal = 'spin'; return render();
     case 'do-spin': return doSpin();
     case 'close': if (ui.spin.spinning) return; ui.modal = null; return render();
-    case 'close-bg': if (e.target === el && !ui.spin.spinning) { ui.modal = null; render(); } return;
+    case 'close-bg': if (e.target === el && !ui.spin.spinning && ui.modal !== 'terms') { ui.modal = null; render(); } return;
     case 'save-name': return saveName();
     case 'psize': {
       const n = Number(el.dataset.n);
@@ -1603,7 +1617,20 @@ $stage.addEventListener('click', (e) => {
     case 'join': if (needOnline()) return; return joinByCode();
     case 'offline': ui.modal = null; return playOffline();
     case 'sound': setSound(!soundOn()); unlockAudio(); sfx('pop'); return render();
-    case 'mute': toggleMute(el.dataset.uid); toast(muted.has(el.dataset.uid) ? 'Chat muted for this player' : 'Chat unmuted', 1400); return render();
+    case 'mute': toggleMute(el.dataset.uid); toast(muted.has(el.dataset.uid) ? 'Player blocked. You will not see their chat or emotes.' : 'Player unblocked', 1800); return render();
+    case 'm-report': ui.modal = { type: 'report', uid: el.dataset.uid }; return render();
+    case 'report': return reportPlayer(el.dataset.uid, el.dataset.r);
+    case 'open-terms': e.preventDefault?.(); return openPage('terms.html');
+    case 'open-privacy': e.preventDefault?.(); return openPage('privacy.html');
+    case 'accept-terms': {
+      if (!document.getElementById('agree')?.checked) { sfx('pop'); return toast('Please tick the box to agree first'); }
+      store.set('tk_terms_v1', String(Date.now()));
+      ui.modal = null;
+      if (ui.account?.mode === 'online') ui.account.saveProfile({ name: myName() || undefined, terms: true }).catch(() => {});
+      return render();
+    }
+    case 'm-delete': ui.menu = false; ui.modal = 'delete'; return render();
+    case 'delete-account': return deleteAccount();
     case 'chatoff': chatOff = !chatOff; store.set('bt_chatoff', chatOff ? '1' : '0'); toast(chatOff ? 'Player chat is off' : 'Player chat is on', 1400); return render();
     case 'music': setMusic(!musicEnabled()); return render();
     case 'leave': return leave();
@@ -1632,10 +1659,55 @@ $stage.addEventListener('click', (e) => {
   }
 });
 
+// ---------- Terms, report, delete account (Google Play policy) ----------
+const termsOk = () => !!store.get('tk_terms_v1');
+function openPage(file) {
+  const base = SERVER_URL ? SERVER_URL.replace(/\/+$/, '') + '/' : './';
+  window.open(base + file, '_blank');
+}
+async function reportPlayer(uid, reason) {
+  const last = ui.room?.reactions?.[uid]?.r || '';
+  await act(async () => {
+    if (ui.api?.mode === 'online') await ui.api.reportPlayer({ uid, reason, roomId: ui.roomId, text: last.startsWith('t:') ? last.slice(2) : '' });
+    if (!muted.has(uid)) toggleMute(uid);
+    ui.modal = null;
+    toast('Thanks, report sent. This player is now blocked for you.', 2600);
+  });
+}
+async function deleteAccount() {
+  await act(async () => {
+    if (isConfigured()) {
+      const api = await getOnline();
+      await api.deleteAccount({ roomId: ui.roomId || undefined });
+      api.forget?.();
+    }
+    leaveSubs();
+    for (const k of ['bt_profile_v2', 'bt_name', 'bt_room', 'bt_muted', 'bt_chatoff', 'tk_terms_v1']) store.del(k);
+    toast('Your account has been deleted', 2500);
+    setTimeout(() => location.reload(), 1500);
+  });
+}
+
+// Android ka back button: band karne ki bajaye pichli jagah
+let backArmed = 0;
+try {
+  CapApp.addListener('backButton', () => {
+    if (ui.modal === 'terms') return;
+    if (ui.modal && ui.modal !== 'spin' || (ui.modal === 'spin' && !ui.spin.spinning)) { ui.modal = null; return render(); }
+    if (ui.menu || ui.react) { ui.menu = false; ui.react = false; return render(); }
+    if (ui.screen === 'table' || ui.screen === 'lobby') return leave();
+    if (ui.screen !== 'home') { ui.screen = 'home'; return render(); }
+    if (backArmed > Date.now()) return CapApp.exitApp();
+    backArmed = Date.now() + 2000;
+    toast('Press back again to exit', 2000);
+  });
+} catch {}
+
 // ---------- boot ----------
 offlineAccount.watchProfile((p) => { if (ui.account === offlineAccount) setProfile(p); });
 applyDeck();
 (async function boot() {
+  if (!termsOk()) ui.modal = 'terms';
   render();
   if (!isConfigured()) return;
   try {
