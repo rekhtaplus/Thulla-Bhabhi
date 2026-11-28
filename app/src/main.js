@@ -970,7 +970,7 @@ function classicView() {
   const cards = catalog.BET_TABLES.map((t, i) => {
     const open = catalog.tableUnlocked(p, t.id);
     const wins = p.tw?.[t.id] || 0;
-    const win = catalog.betShare(t.fee, 4);
+    const win = catalog.betShare(t.fee, 4) + catalog.WIN_BONUS;
     return `<button class="btable ${open ? '' : 'locked'} t${i}" data-act="pick-table" data-t="${t.id}">
       <span class="btname">${esc(t.name)}</span>
       <span class="btfee">${I.coin}<b>${fmt(t.fee)}</b></span>
@@ -984,7 +984,7 @@ function classicView() {
     <div class="ptop"><button class="back" data-act="home">${I.back}<span>Classic Mode</span></button>
       <span class="pill gempill">${I.coin}<b>${fmt(p.coins || 0)}</b></span>
       <button class="trophypill" data-act="go-roadmap">🏆<b>${p.trophies || 0}</b></button></div>
-    <p class="clnote">Everyone pays the entry. The Bhabhi loses it, and it is shared between the safe players.</p>
+    <p class="clnote">Everyone pays the entry. The Bhabhi loses it, it is shared between the safe players, and every safe player gets +${catalog.WIN_BONUS} bonus.</p>
     <div class="btables">${cards}</div>
   </div>`;
 }

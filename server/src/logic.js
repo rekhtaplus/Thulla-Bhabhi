@@ -116,7 +116,7 @@ function applyMove(R, after, players = R.room.players) {
   const classic = room.type === 'public';
   const share = classic && after.bhabhi ? catalog.betShare(room.fee, players.length) : 0;
   after.finished.forEach((uid, i) => {
-    rewards[uid] = classic ? share : i === 0 ? 100 : 40;
+    rewards[uid] = classic ? share + catalog.WIN_BONUS : i === 0 ? 100 : 40;
     xp[uid] = i === 0 ? 50 : 30;
     if (classic) trophies[uid] = catalog.TROPHY_WIN;
   });
@@ -305,7 +305,7 @@ export function leave(R, uid) {
       const rw = engine.rewardFor(room.game.finished, null, uid);
       const classic = room.type === 'public';
       effects.push({ uid, inc: {
-        coins: classic ? catalog.betShare(room.fee, room.players.length) : rw.coins, xp: rw.xp, games: 1,
+        coins: classic ? catalog.betShare(room.fee, room.players.length) + catalog.WIN_BONUS : rw.coins, xp: rw.xp, games: 1,
         wins: room.game.finished[0] === uid ? 1 : 0, bhabhiCount: 0,
         ...(classic ? { trophies: catalog.TROPHY_WIN, table: room.tableId, tableWin: 1 } : {}),
       } });

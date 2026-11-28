@@ -147,6 +147,8 @@ export function tableUnlocked(p, id) {
 }
 // Aik safe player ko Bhabhi ki fee mein se kitna milta hai
 export const betShare = (fee, players) => (players > 1 ? Math.floor(fee / (players - 1)) : 0);
+// Har safe player ko Bhabhi ke hisse ke ilawa alag se bonus
+export const WIN_BONUS = 20;
 
 // ---------- Roadmap: trophies ----------
 export const TROPHY_WIN = 3;

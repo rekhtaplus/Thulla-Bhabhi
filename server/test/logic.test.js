@@ -102,7 +102,7 @@ test('classic bet: Bhabhi pays, safe players share, trophies and table wins', ()
   const res = R.room.result;
   const me = effects[0].inc;
   if (res.bhabhi === 'u_a') { assert.equal(me.coins, -500); assert.equal(me.trophies, -5); assert.equal(me.tableWin, 0); }
-  else { assert.equal(me.coins, 166); assert.equal(me.trophies, 3); assert.equal(me.tableWin, 1); }
+  else { assert.equal(me.coins, 186); assert.equal(me.trophies, 3); assert.equal(me.tableWin, 1); }
   assert.throws(() => L.rematch(R, 'u_a'), /new Classic/);
 });
 
