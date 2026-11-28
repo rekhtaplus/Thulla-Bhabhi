@@ -4,6 +4,8 @@
 name: Android release (Play Store)
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       version_name:
@@ -14,6 +16,8 @@ on:
 jobs:
   aab:
     runs-on: ubuntu-latest
+    env:
+      VERSION_NAME: ${{ github.event.inputs.version_name || github.ref_name }}
     defaults:
       run:
         working-directory: app
@@ -44,7 +48,7 @@ jobs:
           sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /' android/app/src/main/AndroidManifest.xml
           # Har release ka naya version code (Play Store purana number dobara nahi leta)
           sed -i "s/versionCode [0-9]*/versionCode $((100 + ${{ github.run_number }}))/" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"${{ github.event.inputs.version_name }}\"/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME#v}\"/" android/app/build.gradle
           grep -n "versionCode\|versionName\|targetSdk" android/app/build.gradle android/variables.gradle || true
           npx cap sync android
 
@@ -66,7 +70,7 @@ jobs:
           AAB=app/build/outputs/bundle/release/app-release.aab
           jarsigner -keystore "$RUNNER_TEMP/upload.jks" -storepass "$KS_PASS" -keypass "$KEY_PASS" -sigalg SHA256withRSA -digestalg SHA-256 "$AAB" "$KEY_ALIAS"
           jarsigner -verify "$AAB" | tail -1
-          mkdir -p ../out && cp "$AAB" ../out/thulla-king-${{ github.event.inputs.version_name }}.aab
+          mkdir -p ../out && cp "$AAB" ../out/thulla-king-${VERSION_NAME#v}.aab
 
       - uses: actions/upload-artifact@v4
         with:
