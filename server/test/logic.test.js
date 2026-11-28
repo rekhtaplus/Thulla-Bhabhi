@@ -86,6 +86,7 @@ test('profile: buy, equip, spin cooldown', () => {
   assert.equal(p.equip.deck, 'onyx');
   const r = P.spin(p);
   assert.ok(r.nextAt > Date.now());
+  assert.equal(p.pending.length, 1);
   assert.throws(() => P.spin(p), /not ready/);
 });
 
@@ -106,20 +107,31 @@ test('classic bet: Bhabhi pays, safe players share, trophies and table wins', ()
   assert.throws(() => L.rematch(R, 'u_a'), /new Classic/);
 });
 
-test('profile: level up coins, stage rewards once, table unlock', () => {
+test('profile: rewards wait for claim, stage once, table unlock, streak', () => {
   const p = P.freshProfile('Ali');
-  P.addStats(p, { xp: 40, coins: 0 });
-  assert.equal(p.coins, 600, 'level 2 gives 100 coins');
-  P.addStats(p, { trophies: 50 });
-  assert.equal(p.stageMax, 1);
-  assert.equal(p.coins, 1100, 'silver reward');
-  P.addStats(p, { trophies: -20 });
-  P.addStats(p, { trophies: 20 });
-  assert.equal(p.coins, 1100, 'no double reward');
-  P.addStats(p, { coins: -5000 });
+  P.addStats(p, { xp: 40, coins: 53, table: 'lahore', tableWin: 1, trophies: 3 });
+  assert.equal(p.coins, 500, 'nothing added before claim');
+  assert.deepEqual(p.pending.map((r) => r.kind), ['game', 'level']);
+  assert.equal(p.streak, 1);
+  const r = P.claim(p, p.pending[0].id);
+  assert.equal(r.coins, 53);
+  assert.equal(p.coins, 553);
+  P.claim(p, 'all');
+  assert.equal(p.coins, 653);
+  assert.equal(p.pending.length, 0);
+  P.addStats(p, { trophies: 22 });
+  assert.equal(p.trophies, 25);
+  assert.deepEqual(p.pending.map((r) => r.road), [0, 1], '10 and 20 reached');
+  P.addStats(p, { trophies: -20 }); P.addStats(p, { trophies: 20 });
+  assert.equal(p.pending.length, 2, 'road reward only once');
+  P.claim(p, 'all');
+  P.addStats(p, { coins: -50000, table: 'lahore', tableWin: 0 });
   assert.equal(p.coins, 0);
-  assert.equal(catalog.tableUnlocked(p, 'karachi'), false);
-  for (let i = 0; i < 3; i++) P.addStats(p, { table: 'lahore', tableWin: 1 });
+  assert.equal(p.streak, 0);
+  assert.equal(p.bestStreak, 1);
+  for (let i = 0; i < 2; i++) P.addStats(p, { table: 'lahore', tableWin: 1 });
   assert.equal(catalog.tableUnlocked(p, 'karachi'), true);
-  assert.equal(catalog.tableUnlocked(p, 'islamabad'), false);
+  const s = P.spin(p);
+  assert.equal(p.pending.at(-1).kind, 'spin');
+  assert.ok(s.prize.coins || s.prize.gems);
 });

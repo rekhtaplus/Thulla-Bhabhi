@@ -47,30 +47,62 @@ export function spin(p, now = Date.now()) {
   const index = catalog.pickSpin();
   const prize = catalog.SPIN[index];
   p.lastSpin = now;
-  p.coins += prize.coins || 0;
-  p.gems += prize.gems || 0;
+  addPending(p, 'spin', 'Lucky Spin', prize.coins || 0, prize.gems || 0);
   return { index, prize: { coins: prize.coins || 0, gems: prize.gems || 0 }, nextAt: now + catalog.SPIN_COOLDOWN_MS };
 }
 
-// Game ka nateeja: coins (minus bhi), XP, trophies, table ki jeet. Level aur stage ke inaam yahin milte hain.
+// Inaam seedha balance mein nahi jata: pehle "pending", player Claim dabaye to milta hai
+const MAX_PENDING = 20;
+export function addPending(p, kind, title, coins = 0, gems = 0) {
+  if (!coins && !gems) return;
+  p.pseq = (p.pseq || 0) + 1;
+  p.pending = [...(p.pending || []), { id: p.pseq, kind, title, coins, gems, t: Date.now() }];
+  // Bohat zyada jama ho jayen to purane khud mil jate hain
+  while (p.pending.length > MAX_PENDING) {
+    const old = p.pending.shift();
+    p.coins = (p.coins || 0) + old.coins;
+    p.gems = (p.gems || 0) + old.gems;
+  }
+}
+
+export function claim(p, id) {
+  const list = p.pending || [];
+  const pick = id === 'all' ? list : list.filter((r) => r.id === Number(id));
+  if (!pick.length) return { ok: true, coins: 0, gems: 0 };
+  let coins = 0;
+  let gems = 0;
+  for (const r of pick) { coins += r.coins || 0; gems += r.gems || 0; }
+  p.coins = (p.coins || 0) + coins;
+  p.gems = (p.gems || 0) + gems;
+  p.pending = list.filter((r) => !pick.includes(r));
+  return { ok: true, coins, gems };
+}
+
+// Game ka nateeja: XP, trophies, table ki jeet, win streak. Coins/gems ka inaam pending mein.
 export function addStats(p, inc) {
   const lvBefore = levelFromXp(p.xp || 0);
   for (const k of ['xp', 'games', 'wins', 'bhabhiCount']) p[k] = (p[k] || 0) + (inc[k] || 0);
-  p.coins = Math.max(0, (p.coins || 0) + (inc.coins || 0));
-  const gained = levelFromXp(p.xp) - lvBefore;
-  if (gained > 0) p.coins += gained * catalog.LEVEL_UP_COINS;
+  if ((inc.coins || 0) < 0) p.coins = Math.max(0, (p.coins || 0) + inc.coins);
+  else if (inc.coins > 0) addPending(p, 'game', inc.tableWin || inc.wins ? 'You won!' : 'Game reward', inc.coins, 0);
+  const lvAfter = levelFromXp(p.xp);
+  for (let lv = lvBefore + 1; lv <= lvAfter; lv++) addPending(p, 'level', `Level ${lv}!`, catalog.LEVEL_UP_COINS, 0);
   if (inc.trophies) {
     p.trophies = Math.max(0, (p.trophies || 0) + inc.trophies);
-    const best = catalog.stageIndex(p.trophies);
-    const done = p.stageMax || 0;
-    // Har stage ka inaam sirf pehli dafa
-    for (let i = done + 1; i <= best; i++) {
-      const r = catalog.STAGES[i].reward || {};
-      p.coins += r.coins || 0;
-      p.gems = (p.gems || 0) + (r.gems || 0);
+    // Roadmap ki nayi manzil: inaam pending (sirf pehli dafa)
+    const reached = catalog.ROAD.filter((m) => p.trophies >= m.at).length - 1;
+    for (let i = (p.road ?? -1) + 1; i <= reached; i++) {
+      const m = catalog.ROAD[i];
+      addPending(p, 'road', `${catalog.STAGES[m.stage].name}: ${m.at} trophies`, m.coins, m.gems);
+      p.pending.at(-1).road = i;
     }
-    if (best > done) p.stageMax = best;
+    if (reached > (p.road ?? -1)) p.road = reached;
+    p.stageMax = Math.max(p.stageMax || 0, catalog.stageIndex(p.trophies));
   }
-  if (inc.table && inc.tableWin) p.tw = { ...(p.tw || {}), [inc.table]: (p.tw?.[inc.table] || 0) + 1 };
+  if (inc.table) {
+    if (inc.tableWin) p.tw = { ...(p.tw || {}), [inc.table]: (p.tw?.[inc.table] || 0) + 1 };
+    // Win streak: Classic mein lagataar Bhabhi na banna
+    p.streak = inc.tableWin ? (p.streak || 0) + 1 : 0;
+    p.bestStreak = Math.max(p.bestStreak || 0, p.streak);
+  }
   return p;
 }

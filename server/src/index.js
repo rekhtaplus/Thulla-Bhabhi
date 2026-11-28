@@ -97,7 +97,7 @@ async function api(env, fn, uid, d) {
       unwrap(await user(env, uid).ensure(name, d.avatar, d.voice, d.cc));
       return { ok: true };
     }
-    case 'buyItem': case 'equipItem': case 'spinWheel':
+    case 'buyItem': case 'equipItem': case 'spinWheel': case 'claimReward':
       return unwrap(await user(env, uid).op(fn, d));
     case 'quickMatch': {
       const { name, prof } = await joinInfo(env, uid, d);
@@ -266,6 +266,7 @@ export class UserDO extends DurableObject {
       if (fn === 'buyItem') res = P.buy(this.p, String(d.kind || ''), d.id);
       else if (fn === 'equipItem') res = P.equip(this.p, String(d.kind || ''), d.id);
       else if (fn === 'spinWheel') res = P.spin(this.p);
+      else if (fn === 'claimReward') res = P.claim(this.p, d.id);
       if (!res?.already) await this.save();
       return res;
     });

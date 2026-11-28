@@ -22,6 +22,13 @@ function writeOfflineProfile(p) {
   listeners.forEach((cb) => cb({ ...p }));
 }
 
+// Inaam pehle pending, "Claim" dabane pe milta hai (server jaisa)
+function addPending(p, kind, title, coins = 0, gems = 0) {
+  if (!coins && !gems) return;
+  p.pseq = (p.pseq || 0) + 1;
+  p.pending = [...(p.pending || []), { id: p.pseq, kind, title, coins, gems, t: Date.now() }].slice(-20);
+}
+
 // Phone pe hi chalne wala account (jab tak online server nahi).
 export const offlineAccount = {
   mode: 'offline',
@@ -49,6 +56,15 @@ export const offlineAccount = {
     writeOfflineProfile(p);
     return { ok: true };
   },
+  async claimReward({ id }) {
+    const p = readOfflineProfile();
+    const list = p.pending || [];
+    const pick = id === 'all' ? list : list.filter((r) => r.id === Number(id));
+    for (const r of pick) { p.coins += r.coins || 0; p.gems += r.gems || 0; }
+    p.pending = list.filter((r) => !pick.includes(r));
+    writeOfflineProfile(p);
+    return { ok: true };
+  },
   async equipItem({ kind, id }) {
     const p = readOfflineProfile();
     if (!catalog.owns(p, kind, id)) throw new Error('Buy this item first');
@@ -64,11 +80,8 @@ export const offlineAccount = {
     const index = catalog.pickSpin();
     const prize = catalog.SPIN[index];
     p.lastSpin = Date.now();
-    p.coins += prize.coins || 0;
-    p.gems += prize.gems || 0;
-    // inaam animation ke baad dikhe, is liye thori der se save
-    setTimeout(() => writeOfflineProfile(p), 4300);
-    try { localStorage.setItem(KEY, JSON.stringify(p)); } catch {}
+    addPending(p, 'spin', 'Lucky Spin', prize.coins || 0, prize.gems || 0);
+    writeOfflineProfile(p);
     return { index, prize: { coins: prize.coins || 0, gems: prize.gems || 0 }, nextAt: p.lastSpin + catalog.SPIN_COOLDOWN_MS };
   },
 };
@@ -128,7 +141,8 @@ export function createOfflineApi() {
         wins: p.wins + (state.finished[0] === p.uid ? 1 : 0), bhabhiCount: p.bhabhiCount + (state.bhabhi === p.uid ? 1 : 0),
       }));
       const p = readOfflineProfile();
-      p.coins += rewards[uid] || 0; p.xp += xp[uid] || 0; p.games += 1;
+      addPending(p, 'game', state.bhabhi === uid ? 'Game reward' : 'You won!', rewards[uid] || 0, 0);
+      p.xp += xp[uid] || 0; p.games += 1;
       if (state.finished[0] === uid) p.wins += 1;
       if (state.bhabhi === uid) p.bhabhiCount += 1;
       writeOfflineProfile(p);
@@ -200,7 +214,8 @@ export function createOfflineApi() {
       if (state && !state.over && state.finished.includes(uid)) {
         const rw = engine.rewardFor(state.finished, null, uid);
         const p = readOfflineProfile();
-        p.coins += rw.coins; p.xp += rw.xp; p.games += 1;
+        addPending(p, 'game', 'You won!', rw.coins, 0);
+        p.xp += rw.xp; p.games += 1;
         if (state.finished[0] === uid) p.wins += 1;
         writeOfflineProfile(p);
       }

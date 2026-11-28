@@ -126,6 +126,7 @@ export async function createOnlineApi() {
     buyItem: call('buyItem'),
     equipItem: call('equipItem'),
     spinWheel: call('spinWheel'),
+    claimReward: call('claimReward'),
     watchRoom: (roomId, cb) => roomSub(roomId, 'room', cb),
     watchHand: (roomId, cb) => roomSub(roomId, 'hand', cb),
     watchProfile: (cb) => liveSocket('/ws/user', token, (m) => { if (m.t === 'profile') cb(m.p || null); }),

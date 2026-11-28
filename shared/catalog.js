@@ -153,14 +153,28 @@ export const WIN_BONUS = 20;
 // ---------- Roadmap: trophies ----------
 export const TROPHY_WIN = 3;
 export const TROPHY_LOSS = 5;
+// Har stage mein 5 manzilen (har manzil pe inaam). Pehli stage: 10, 20, 30, 40, 50 trophies.
 export const STAGES = [
-  { id: 'bronze', name: 'Bronze', at: 0, reward: null },
-  { id: 'silver', name: 'Silver', at: 45, reward: { coins: 500 } },
-  { id: 'gold', name: 'Gold', at: 120, reward: { coins: 1500, gems: 5 } },
-  { id: 'platinum', name: 'Platinum', at: 240, reward: { coins: 4000, gems: 10 } },
-  { id: 'diamond', name: 'Diamond', at: 420, reward: { coins: 10000, gems: 20 } },
-  { id: 'king', name: 'Thulla King', at: 700, reward: { coins: 25000, gems: 50 } },
+  { id: 'bronze', name: 'Bronze' },
+  { id: 'silver', name: 'Silver' },
+  { id: 'gold', name: 'Gold' },
+  { id: 'platinum', name: 'Platinum' },
+  { id: 'diamond', name: 'Diamond' },
+  { id: 'king', name: 'Thulla King' },
 ];
+export const ROAD = [];
+{
+  let t = 0;
+  STAGES.forEach((st, s) => {
+    st.at = t;
+    const step = 10 + 5 * s;
+    for (let k = 1; k <= 5; k++) {
+      t += step;
+      ROAD.push({ i: ROAD.length, stage: s, at: t, coins: (s + 1) * 100 * k, gems: k === 5 ? (s + 1) * 5 : 0 });
+    }
+    st.end = t;
+  });
+}
 export function stageIndex(trophies) {
   let i = 0;
   STAGES.forEach((s, k) => { if ((trophies || 0) >= s.at) i = k; });

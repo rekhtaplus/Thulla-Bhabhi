@@ -184,16 +184,6 @@ function applyDeck() {
 
 function setProfile(p) {
   if (!p) return;
-  const old = ui.profile;
-  if (old && ui.account?.mode === 'online') {
-    const lv0 = levelInfo(old.xp || 0).lvl;
-    const lv1 = levelInfo(p.xp || 0).lvl;
-    if (lv1 > lv0) setTimeout(() => { sfx('coins'); toast(`Level ${lv1}! +${(lv1 - lv0) * catalog.LEVEL_UP_COINS} coins`, 2600); }, 2500);
-    if ((p.stageMax || 0) > (old.stageMax || 0)) {
-      const st = catalog.STAGES[p.stageMax];
-      setTimeout(() => { sfx('win'); toast(`New stage: ${st.name}! +${fmt(st.reward?.coins || 0)} coins${st.reward?.gems ? ` +${st.reward.gems} gems` : ''}`, 3200); }, 5200);
-    }
-  }
   ui.profile = p;
   if (p.name && !ui.name) ui.name = p.name;
   applyDeck();
@@ -299,6 +289,8 @@ function onRoom(room) {
     }
     if (prev?.game?.turn !== ME_ID() && g.turn === ME_ID() && !me()?.autoplay && !ui.dealing) sfx('turn');
     if (prev?.status === 'playing' && room.status === 'finished') {
+      ui.resultAt = Date.now();
+      setTimeout(render, 3000);
       setTimeout(() => sfx(room.result?.bhabhi === ME_ID() ? 'bhabhi' : 'win'), 900);
       setTimeout(() => {
         document.querySelectorAll('.countup').forEach((el) => {
@@ -858,6 +850,14 @@ function homeView() {
       <span class="hpinfo"><b>${esc(myName() || 'New player')}</b>
         <span class="hlv"><i class="lvstar">${L.lvl}</i><span class="hxp"><i style="width:${L.pct}%"></i><em>${L.cur} / ${L.need}</em></span></span></span>
     </button>
+    ${(() => {
+      const tr = p.trophies || 0;
+      const next = catalog.ROAD.find((m) => m.at > tr);
+      const prevAt = [...catalog.ROAD].reverse().find((m) => m.at <= tr)?.at || 0;
+      const pct = next ? Math.round(((tr - prevAt) / (next.at - prevAt)) * 100) : 100;
+      const ready = (p.pending || []).some((x) => x.road !== undefined);
+      return `<button class="hroad" data-act="go-roadmap"><span class="hrt">🏆</span><span class="hrbar"><i style="width:${pct}%"></i><em>${tr}${next ? ' / ' + next.at : ''}</em></span><span class="hrgift ${ready ? 'ready' : ''}">🎁</span></button>`;
+    })()}
     <img class="hlogo" src="img/logo.webp" alt="Thulla King: Bhabhi Card Game">
     <div class="hcur">
       <button class="hpill" data-act="go-store">${I.coin}<b>${(p.coins || 0).toLocaleString('en-US')}</b><span class="plus y">+</span></button>
@@ -964,6 +964,58 @@ function profileView() {
   </div>`;
 }
 
+// ---------- Claim reward popup: har inaam (jeet, spin, level, roadmap) pehle yahan ----------
+const REWARD_ICON = { game: '🏆', spin: '🎡', level: '⭐', road: '🎁' };
+function rewardView() {
+  const list = prof().pending || [];
+  if (!list.length || ui.claiming || ui.spin?.spinning || cloudBusy) return '';
+  const r0 = ui.room;
+  if (ui.screen === 'table' && r0 && r0.status === 'playing') return '';
+  if (ui.screen === 'table' && r0?.status === 'finished' && Date.now() < (ui.resultAt || 0) + 2900) return '';
+  if (ui.modal && ui.modal !== 'spin') return '';
+  const r = list[0];
+  return `<div class="overlay reward-ov"><div class="rewardbox">
+    <div class="rays"></div>
+    <div class="rwicon">${REWARD_ICON[r.kind] || '🎁'}</div>
+    <div class="rwtitle">${esc(r.title)}</div>
+    <div class="rwamt">${r.coins ? `<span>${I.coin}<b>+${fmt(r.coins)}</b></span>` : ''}${r.gems ? `<span>${I.gem}<b>+${r.gems}</b></span>` : ''}</div>
+    <button class="btn pri big green" data-act="claim-reward" data-id="${r.id}">Claim</button>
+    ${list.length > 1 ? `<div class="rwmore">${list.length - 1} more reward${list.length > 2 ? 's' : ''} waiting</div>` : ''}
+  </div></div>`;
+}
+
+async function claimReward(id) {
+  if (ui.claiming) return;
+  const r = (prof().pending || []).find((x) => String(x.id) === String(id));
+  ui.claiming = true;
+  flyCoins(!!r?.gems && !r?.coins);
+  sfx('coins');
+  try {
+    await ui.account.claimReward({ id });
+    // Turant dikhe, server ka update bhi aa jayega
+    if (r && (prof().pending || []).some((x) => x.id === r.id)) ui.profile = { ...prof(), coins: (prof().coins || 0) + (r.coins || 0), gems: (prof().gems || 0) + (r.gems || 0), pending: (prof().pending || []).filter((x) => x.id !== r.id) };
+  } catch (e) { toast(e.message); }
+  setTimeout(() => { ui.claiming = false; render(); }, 700);
+  render();
+}
+
+// Coins popup se upar coin pill ki taraf urte hain
+function flyCoins(gem) {
+  const icon = gem ? I.gem : I.coin;
+  for (let i = 0; i < 9; i++) {
+    const el = document.createElement('div');
+    el.className = 'flycoin';
+    el.innerHTML = icon;
+    $fx.appendChild(el);
+    const dx = (Math.random() - 0.5) * 120;
+    el.animate([
+      { transform: `translate(400px, 230px) scale(.6)`, opacity: 0 },
+      { transform: `translate(${400 + dx}px, ${180 + Math.random() * 40}px) scale(1.2)`, opacity: 1, offset: 0.3 },
+      { transform: `translate(${gem ? 690 : 620}px, 24px) scale(.7)`, opacity: 1 },
+    ], { duration: 800 + i * 60, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).onfinish = () => el.remove();
+  }
+}
+
 // Classic: coin tables. Tap = apni table (dost bula sakte hain), Start = online players
 function classicView() {
   const p = prof();
@@ -989,32 +1041,44 @@ function classicView() {
   </div>`;
 }
 
-// Roadmap: trophies se stages, har stage ka inaam
+// Roadmap: aik stage mein 5 manzilen, har manzil pe inaam (screenshot jaisa)
 function roadmapView() {
   const p = prof();
   const tr = p.trophies || 0;
+  const reached = p.road ?? -1;
+  const pend = new Set((p.pending || []).filter((x) => x.road !== undefined).map((x) => x.road));
   const cur = catalog.stageIndex(tr);
-  const next = catalog.STAGES[cur + 1];
-  const L = levelInfo(p.xp || 0);
-  const nodes = catalog.STAGES.map((st, i) => {
-    const done = i <= cur;
-    const rw = st.reward ? `${st.reward.coins ? `${I.coin}${fmt(st.reward.coins)}` : ''}${st.reward.gems ? ` ${I.gem}${st.reward.gems}` : ''}` : 'Start';
-    return `<div class="rnode ${done ? 'done' : ''} ${i === cur ? 'cur' : ''} s${i}">
-      <div class="rmedal">${['🥉', '🥈', '🥇', '💠', '💎', '👑'][i]}</div>
-      <b>${esc(st.name)}</b><span class="rat">🏆 ${st.at}</span><span class="rrw">${rw}</span>
-      ${i === cur ? '<i class="you">YOU</i>' : ''}</div>`;
-  }).join('<span class="rline"></span>');
-  const pct = next ? Math.round(((tr - catalog.STAGES[cur].at) / (next.at - catalog.STAGES[cur].at)) * 100) : 100;
+  const s = ui.roadStage ?? cur;
+  const st = catalog.STAGES[s];
+  const ms = catalog.ROAD.filter((m) => m.stage === s);
+  // Line kahan tak bhari: stage ke shuru se aakhir tak trophies
+  const span = st.end - st.at;
+  const fill = Math.max(0, Math.min(100, ((tr - st.at) / span) * 100));
+  const xs = ms.map((m) => ((m.at - st.at) / span) * 100);
+  const boxes = ms.map((m, k) => {
+    const done = m.i <= reached && !pend.has(m.i);
+    const ready = pend.has(m.i);
+    const label = done ? 'Claimed' : ready ? 'Claim!' : `${m.coins ? fmt(m.coins) : ''}`;
+    const inner = done ? '<span class="chk">✔</span>'
+      : `<span class="gift">🎁</span><span class="rwv">${m.coins ? `${I.coin}${fmt(m.coins)}` : ''}${m.gems ? ` ${I.gem}${m.gems}` : ''}</span>`;
+    return `<div class="rm ${done ? 'done' : ready ? 'ready' : 'lock'}" style="left:${xs[k] * 0.9 + 5}%">
+      <div class="rmlbl">${done ? 'Claimed' : ready ? 'Claim!' : ''}</div>
+      <button class="rmbox" ${ready ? `data-act="road-claim" data-i="${m.i}"` : ''}>${inner}</button>
+      <i class="dia ${tr >= m.at ? 'on' : ''}"></i>
+      <span class="rmat">🏆<b>${m.at}</b></span></div>`;
+  }).join('');
   return `
-  <div class="roadmap">
+  <div class="roadmap2">
     <div class="ptop"><button class="back" data-act="home">${I.back}<span>Roadmap</span></button>
       <span class="trophypill big">🏆<b>${tr}</b></span></div>
-    <div class="rpath">${nodes}</div>
-    <div class="glass rinfo">
-      <div><b>${esc(catalog.STAGES[cur].name)}</b> ${next ? `· ${next.at - tr} trophies to ${esc(next.name)}` : '· Top stage reached!'}</div>
-      <div class="rbar"><i style="width:${pct}%"></i></div>
-      <div class="note">Classic wins +${catalog.TROPHY_WIN} 🏆 · Bhabhi −${catalog.TROPHY_LOSS} 🏆 · Level ${L.lvl}: +${catalog.LEVEL_UP_COINS} coins every new level</div>
+    <div class="rmhead">
+      <button class="rmnav" data-act="road-stage" data-s="${s - 1}" ${s <= 0 ? 'disabled' : ''}>‹</button>
+      <div><div class="rmstage">STAGE ${s + 1}</div><div class="rmname">${esc(st.name)}</div></div>
+      <button class="rmnav" data-act="road-stage" data-s="${s + 1}" ${s >= catalog.STAGES.length - 1 ? 'disabled' : ''}>›</button>
     </div>
+    <div class="rmsub">Earn <b>Trophies</b> by playing games in Classic Mode</div>
+    <div class="rmroad"><div class="rmline"><i style="width:${fill * 0.9 + (fill > 0 ? 5 : 0)}%"></i></div>${boxes}</div>
+    <div class="rmrules"><span>Win Game <b>+${catalog.TROPHY_WIN}</b> 🏆</span><span>Loss Game <b>−${catalog.TROPHY_LOSS}</b> 🏆</span></div>
   </div>`;
 }
 
@@ -1432,6 +1496,7 @@ function renderNow() {
     result: screen === 'table' && ui.room.status === 'finished' ? resultView() : '',
     claim: screen === 'table' ? claimHTML() : '',
     modal: modalView(),
+    reward: rewardView(),
     busy: ui.busy ? '<div class="busy"><div class="spin"></div></div>' : '',
   }, 'top');
   updateTimers();
@@ -1488,7 +1553,10 @@ $stage.addEventListener('click', (e) => {
   switch (a) {
     case 'quick': if (needOnline()) return; ui.screen = 'classic'; return render();
     case 'pick-table': return quickMatch(el.dataset.t);
-    case 'go-roadmap': ui.screen = 'roadmap'; return render();
+    case 'go-roadmap': ui.screen = 'roadmap'; ui.roadStage = null; return render();
+    case 'claim-reward': return claimReward(el.dataset.id);
+    case 'road-claim': { const pr = (prof().pending || []).find((x) => x.road === Number(el.dataset.i)); if (pr) return claimReward(pr.id); return; }
+    case 'road-stage': ui.roadStage = Number(el.dataset.s); sfx('pop'); return render();
     case 'again-classic': { const t = ui.room?.tableId || ui.lastTable; leaveQuiet(); return quickMatch(t, true); }
     case 'm-private': if (needOnline()) return; ui.modal = 'private'; return render();
     case 'm-join': if (needOnline()) return; ui.modal = 'join'; render(); return setTimeout(() => document.getElementById('code')?.focus(), 60);
