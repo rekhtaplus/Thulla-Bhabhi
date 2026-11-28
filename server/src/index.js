@@ -6,6 +6,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import * as L from './logic.js';
 import * as P from './profile.js';
+import * as catalog from '../../shared/catalog.js';
 
 const ROOM_IDLE_MS = 2 * 60 * 60 * 1000; // itni der koi harkat na ho to table saaf
 const CLOSED_KEEP_MS = 60 * 1000;
@@ -131,6 +132,7 @@ async function api(env, fn, uid, d) {
       const max = Number(d.maxPlayers) || L.PRIVATE_MAX;
       if (max < 2 || max > L.PRIVATE_MAX) throw new L.HttpError(400, 'Choose 2 to 6 players');
       const { name, prof } = await joinInfo(env, uid, d);
+      if (max > catalog.FREE_MAX_PLAYERS && !catalog.owns(prof, 'room', 'premium')) throw new L.HttpError(403, 'Unlock Premium Room to play with 5 or 6 players');
       return createRoom(env, uid, 'private', max, name, prof);
     }
     case 'joinRoom': {

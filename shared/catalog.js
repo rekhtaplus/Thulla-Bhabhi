@@ -67,11 +67,16 @@ export const SPIN_COOLDOWN_MS = 8 * 60 * 60 * 1000;
 
 export const START = { coins: 500, gems: 10 };
 
+// Premium Room: 5 aur 6 players wali private table (aik dafa unlock)
+export const ROOMS = [{ id: 'premium', name: 'Premium Room', price: { gems: 30 } }];
+export const FREE_MAX_PLAYERS = 4; // 2, 3, 4 players muft
+
 export const KINDS = {
   avatar: { list: AVATARS, key: 'avatars' },
   emote: { list: EMOTES, key: 'emotes' },
   theme: { list: THEMES, key: 'themes' },
   deck: { list: DECKS, key: 'decks' },
+  room: { list: ROOMS, key: 'rooms' },
 };
 
 export function findItem(kind, id) {

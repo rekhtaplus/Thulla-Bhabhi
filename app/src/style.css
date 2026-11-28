@@ -804,3 +804,28 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .av-empty.q { font: 400 26px var(--title); opacity: .7; }
 @keyframes pulse { 50% { transform: scale(1.08); } }
 .lpanel .btn.big { width: 100%; margin-top: 10px; padding: 12px; font-size: 22px; }
+
+/* ---------- Play with Friends ---------- */
+.friends .ptop { right: 16px; }
+.gempill { margin-left: auto; margin-right: 14px; }
+.premiumbtn { display: flex; align-items: center; gap: 8px; padding: 7px 16px 8px 10px; border-radius: 14px; font: 400 19px 'Lilita One'; color: #fff; text-shadow: 0 2px 0 #5b1d9c;
+  background: linear-gradient(#d68bff, #9b3cf0); border: 3px solid #ffd34d; box-shadow: 0 4px 0 #6a24b0, inset 0 2px 0 rgba(255,255,255,.4); }
+.premiumbtn .ic { width: 24px; height: 24px; color: #ffd34d; filter: drop-shadow(0 1px 0 #8a5a00); }
+.premiumbtn i { font-style: normal; font-size: 14px; background: #2fbf4a; border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; }
+.frcols { position: absolute; left: 0; right: 0; top: 108px; display: flex; align-items: flex-start; justify-content: center; gap: 26px; }
+.frcol { width: 270px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.frhead { font: 400 26px 'Lilita One'; color: #fff; text-shadow: 0 2px 0 var(--gblue-d); }
+.fror { align-self: center; margin-top: 10px; font: 400 28px 'Lilita One'; color: #fff; text-shadow: 0 2px 0 var(--gblue-d); }
+.frcol .input.code { width: 230px; height: 52px; text-align: center; font: 400 22px 'Lilita One'; letter-spacing: 3px; border-radius: 14px; border: 3px solid #4fb6ff; background: #fff; color: #1f2a44; }
+.frcol .input.code::placeholder { letter-spacing: 0; color: #9aa6ba; font-size: 18px; }
+.frcol .btn.big { width: 230px; padding: 12px; font-size: 22px; }
+.btn.pri.green { background: linear-gradient(#8ee85a, #3fbf2a); box-shadow: inset 0 2px 0 rgba(255,255,255,.5), 0 4px 0 #237a14; }
+.pchips { display: flex; gap: 8px; height: 52px; }
+.pchip { position: relative; padding: 0; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 12px; font: 400 20px 'Lilita One'; color: #fff; background: #2d3350; border: 2.5px solid #1a1e33; box-shadow: 0 3px 0 #11142a; }
+.pchip.on { background: #11b4ff; border-color: #0a6fb0; box-shadow: 0 3px 0 #0a5e96; }
+.pchip.locked { opacity: .9; }
+.pchip .lk { position: absolute; top: -9px; right: -8px; width: 22px; height: 22px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+.pchip .lk .ic { width: 13px; height: 13px; color: #1f2a44; }
+.frnote { font: 800 12px var(--sans); color: #fff; opacity: .9; text-align: center; }
+.premprice { display: flex; align-items: center; justify-content: center; gap: 6px; font: 400 34px 'Lilita One'; color: #6a24b0; margin: 4px 0 8px; }
+.premprice .ic { width: 32px; height: 32px; }

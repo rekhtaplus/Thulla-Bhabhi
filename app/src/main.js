@@ -103,7 +103,7 @@ const ui = {
   screen: 'home',
   tab: 'profile',
   name: store.get('bt_name') || '',
-  privateSize: 6,
+  privateSize: 4,
   offlineBots: 3,
   online: null,
   account: offlineAccount,
@@ -190,13 +190,18 @@ function setProfile(p) {
   render();
 }
 
+// Aik hi dafa judna: app khulte hi tap karne pe do account na banen
+let onlineP = null;
 async function getOnline() {
   if (ui.online) return ui.online;
   if (!isConfigured()) throw new Error('Online play needs the server to be set up first');
-  ui.online = await createOnlineApi();
-  ui.account = ui.online;
-  ui.online.watchProfile(setProfile);
-  return ui.online;
+  onlineP ||= createOnlineApi().then((api) => {
+    ui.online = api;
+    ui.account = api;
+    api.watchProfile(setProfile);
+    return api;
+  }).catch((e) => { onlineP = null; throw e; });
+  return onlineP;
 }
 
 // ---------- room ----------
@@ -924,6 +929,46 @@ function profileView() {
   </div>`;
 }
 
+// Play with Friends: code se join, ya 2-6 players ki table (5, 6 = Premium Room)
+const hasPremium = () => owns('room', 'premium');
+function friendsView() {
+  const prem = hasPremium();
+  const chips = [2, 3, 4, 5, 6].map((n) => {
+    const locked = n > catalog.FREE_MAX_PLAYERS && !prem;
+    return `<button class="pchip ${n === ui.privateSize ? 'on' : ''} ${locked ? 'locked' : ''}" data-act="psize" data-n="${n}">${n}P${locked ? `<span class="lk">${I.lock}</span>` : ''}</button>`;
+  }).join('');
+  return `
+  <div class="friends">
+    <div class="ptop"><button class="back" data-act="home">${I.back}<span>Friends</span></button>
+      <span class="pill gempill">${I.gem}<b>${prof().gems || 0}</b></span>
+      <button class="premiumbtn ${prem ? 'on' : ''}" data-act="premium">${I.key}<span>Premium Room</span>${prem ? '<i>✓</i>' : ''}</button></div>
+    <div class="frcols">
+      <div class="frcol">
+        <div class="frhead">Enter Room Code</div>
+        <input id="code" class="input code" maxlength="6" placeholder="Enter here…" autocapitalize="characters" autocomplete="off" />
+        <button class="btn pri big green" data-act="join" ${ui.busy ? 'disabled' : ''}>Join Room</button>
+      </div>
+      <div class="fror">OR</div>
+      <div class="frcol">
+        <div class="frhead">Select Players</div>
+        <div class="pchips">${chips}</div>
+        <button class="btn pri big cta" data-act="private" ${ui.busy ? 'disabled' : ''}>Create Room</button>
+        <div class="frnote">${prem ? 'Premium Room: 5 and 6 players unlocked' : '2 to 4 players free · 5 and 6 with Premium Room'}</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function buyPremium() {
+  await act(async () => {
+    await getOnline();
+    await ui.account.buyItem({ kind: 'room', id: 'premium' });
+    ui.modal = null;
+    sfx('coins');
+    toast('Premium Room unlocked! 5 and 6 player tables are open.');
+  });
+}
+
 function lobbyView() {
   const r = ui.room;
   const isHost = r.hostUid === ME_ID();
@@ -1167,6 +1212,13 @@ function modalView() {
   }
   if (m === 'name') return wrap('Choose your name', `<input id="name" class="input" maxlength="16" placeholder="Your name" value="${esc(myName())}" /><button class="btn pri wide" data-act="save-name">Continue</button>`);
   if (m === 'private') return wrap('Private Table', `<p class="note">How many seats?</p><div class="chips">${[2, 3, 4, 5, 6].map((n) => `<button class="chipbtn ${n === ui.privateSize ? 'on' : ''}" data-act="psize" data-n="${n}">${n}</button>`).join('')}</div><button class="btn pri wide" data-act="private">Create table</button>`);
+  if (m === 'premium') {
+    const prem = hasPremium();
+    const price = catalog.ROOMS[0].price.gems;
+    return wrap('Premium Room', prem
+      ? `<p class="note">Premium Room is unlocked. Create tables for 5 or 6 players any time.</p><button class="btn pri wide" data-act="close">Great</button>`
+      : `<p class="note">Play with 5 or 6 players at one table. Unlock once, use forever.</p><div class="premprice">${I.gem}<b>${price}</b></div><button class="btn pri wide cta" data-act="buy-premium" ${ui.busy ? 'disabled' : ''}>Unlock for ${price} gems</button><p class="note">You have ${prof().gems || 0} gems. Win more from the Lucky Spin.</p>`);
+  }
   if (m === 'join') return wrap('Join Table', `<input id="code" class="input code" maxlength="6" placeholder="ABC123" autocapitalize="characters" /><button class="btn pri wide" data-act="join">Join</button>`);
   if (m === 'friends') return wrap('Play with Friends', `<p class="note">Make a private table and share the code, or join a friend's table.</p><div class="row"><button class="btn pri" data-act="m-private">Create table</button><button class="btn line" data-act="m-join">Join with code</button></div>`);
   if (m === 'offline') return wrap('Play with Bots', `<p class="note">How many bots?</p><div class="chips">${[1, 2, 3, 4, 5].map((n) => `<button class="chipbtn ${n === ui.offlineBots ? 'on' : ''}" data-act="bots" data-n="${n}">${n}</button>`).join('')}</div><button class="btn pri wide" data-act="offline">Deal the cards</button>`);
@@ -1245,6 +1297,7 @@ function screenOf() {
   if (s0 === 'lobby' && ui.room) return 'lobby';
   if (s0 === 'table' && ui.room?.game) return 'table';
   if (s0 === 'profile') return 'profile';
+  if (s0 === 'friends') return 'friends';
   return 'home';
 }
 
@@ -1270,6 +1323,7 @@ function renderNow() {
   if (screen === 'lobby' && ui.room) parts = { main: lobbyView() };
   else if (screen === 'table' && ui.room?.game) parts = tableView();
   else if (screen === 'profile') parts = { main: profileView() };
+  else if (screen === 'friends') parts = { main: friendsView() };
   else { screen = 'home'; parts = { main: homeView() }; }
   $stage.dataset.screen = screen;
   $app.dataset.screen = screen;
@@ -1338,7 +1392,9 @@ $stage.addEventListener('click', (e) => {
     case 'm-private': if (needOnline()) return; ui.modal = 'private'; return render();
     case 'm-join': if (needOnline()) return; ui.modal = 'join'; render(); return setTimeout(() => document.getElementById('code')?.focus(), 60);
     case 'm-offline': ui.modal = 'offline'; return render();
-    case 'm-friends': ui.modal = 'friends'; return render();
+    case 'm-friends': ui.screen = 'friends'; ui.modal = null; if (ui.privateSize > catalog.FREE_MAX_PLAYERS && !hasPremium()) ui.privateSize = 4; return render();
+    case 'premium': ui.modal = 'premium'; return render();
+    case 'buy-premium': if (needOnline()) return; return buyPremium();
     case 'soon': sfx('pop'); return toast(`${el.dataset.what} is coming soon`, 1500);
     case 'invite': {
       const text = 'Play Thulla King with me! The Bhabhi card game.';
@@ -1365,10 +1421,17 @@ $stage.addEventListener('click', (e) => {
     case 'close': if (ui.spin.spinning) return; ui.modal = null; return render();
     case 'close-bg': if (e.target === el && !ui.spin.spinning) { ui.modal = null; render(); } return;
     case 'save-name': return saveName();
-    case 'psize': ui.privateSize = Number(el.dataset.n); return render();
+    case 'psize': {
+      const n = Number(el.dataset.n);
+      if (n > catalog.FREE_MAX_PLAYERS && !hasPremium()) { ui.modal = 'premium'; return render(); }
+      ui.privateSize = n;
+      const code = document.getElementById('code')?.value; render();
+      if (code) { const c = document.getElementById('code'); if (c) c.value = code; }
+      return;
+    }
     case 'bots': ui.offlineBots = Number(el.dataset.n); return render();
-    case 'private': ui.modal = null; return createPrivate();
-    case 'join': return joinByCode();
+    case 'private': if (needOnline()) return; ui.modal = null; return createPrivate();
+    case 'join': if (needOnline()) return; return joinByCode();
     case 'offline': ui.modal = null; return playOffline();
     case 'sound': setSound(!soundOn()); unlockAudio(); sfx('pop'); return render();
     case 'mute': toggleMute(el.dataset.uid); toast(muted.has(el.dataset.uid) ? 'Chat muted for this player' : 'Chat unmuted', 1400); return render();
