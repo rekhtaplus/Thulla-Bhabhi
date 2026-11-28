@@ -878,13 +878,14 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 .flycoin { position: absolute; left: 0; top: 0; width: 26px; height: 26px; z-index: 70; pointer-events: none; }
 .flycoin .ic { width: 26px; height: 26px; }
 
-/* ---------- Home trophy bar ---------- */
-.hroad { position: absolute; left: 14px; top: 74px; display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 4px; border-radius: 16px; background: rgba(10, 40, 110, .45); border: 2px solid rgba(255,255,255,.5); }
-.hrt { font-size: 20px; }
-.hrbar { position: relative; width: 120px; height: 18px; border-radius: 9px; background: rgba(0,0,0,.35); overflow: hidden; }
-.hrbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #ffc21a, #ff8a1a); border-radius: 9px; }
-.hrbar em { position: absolute; inset: 0; display: grid; place-items: center; font: 400 12.5px 'Lilita One'; font-style: normal; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.5); }
-.hrgift { font-size: 18px; filter: grayscale(1) opacity(.6); }
+/* ---------- Home: avatar = profile, saath roadmap bar ---------- */
+.hprof { position: absolute; left: 14px; top: 10px; }
+.hplv { position: absolute; right: -8px; bottom: -6px; width: 26px; height: 26px; font-size: 12px; }
+.hroad { position: absolute; left: 80px; top: 12px; }
+.hrt { font-size: 15px; line-height: 1; }
+.hxp.hrbar > i { background: linear-gradient(#ffd84a, #ff8a1a); }
+.hxp.hrbar em { font: 400 10.5px 'Lilita One'; }
+.hrgift { font-size: 15px; line-height: 1; filter: grayscale(1) opacity(.55); }
 .hrgift.ready { filter: none; animation: bob 1s ease-in-out infinite; }
 
 /* ---------- Roadmap (stage + manzilen) ---------- */

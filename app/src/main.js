@@ -845,18 +845,18 @@ function homeView() {
   const side = (act, id, emoji, label, badge = '') => `<button class="hbtn" data-act="${act}" data-what="${label}">${homeArt(id, emoji)}${badge}<b>${label}</b></button>`;
   return `
   <div class="home2">
-    <button class="hprof" data-act="go-profile">
-      ${tileOf(p, 54, {})}
-      <span class="hpinfo"><b>${esc(myName() || 'New player')}</b>
-        <span class="hlv"><i class="lvstar">${L.lvl}</i><span class="hxp"><i style="width:${L.pct}%"></i><em>${L.cur} / ${L.need}</em></span></span></span>
+    <button class="hprof" data-act="go-profile" title="Profile">
+      ${tileOf(p, 54, {})}<i class="lvstar hplv">${L.lvl}</i>
     </button>
     ${(() => {
+      // Naam ki jagah roadmap: agli manzil tak ka bar
       const tr = p.trophies || 0;
       const next = catalog.ROAD.find((m) => m.at > tr);
       const prevAt = [...catalog.ROAD].reverse().find((m) => m.at <= tr)?.at || 0;
       const pct = next ? Math.round(((tr - prevAt) / (next.at - prevAt)) * 100) : 100;
       const ready = (p.pending || []).some((x) => x.road !== undefined);
-      return `<button class="hroad" data-act="go-roadmap"><span class="hrt">🏆</span><span class="hrbar"><i style="width:${pct}%"></i><em>${tr}${next ? ' / ' + next.at : ''}</em></span><span class="hrgift ${ready ? 'ready' : ''}">🎁</span></button>`;
+      return `<button class="hpinfo hroad" data-act="go-roadmap"><b>Roadmap · Stage ${catalog.stageIndex(tr) + 1}</b>
+        <span class="hlv"><span class="hrt">🏆</span><span class="hxp hrbar"><i style="width:${pct}%"></i><em>${tr}${next ? ' / ' + next.at : ''}</em></span><span class="hrgift ${ready ? 'ready' : ''}">🎁</span></span></button>`;
     })()}
     <img class="hlogo" src="img/logo.webp" alt="Thulla King: Bhabhi Card Game">
     <div class="hcur">
@@ -880,7 +880,7 @@ function homeView() {
     </div>
     <div class="hright">
       ${side('spin', 'spin', '🎡', 'Daily Spin', `<span class="htimer ${spinReady ? 'ready' : ''}">${spinReady ? 'FREE' : `<span class="spincd" data-at="${spinNext}">${countdown(spinNext)}</span>`}</span>`)}
-      ${side('go-roadmap', 'rewards', '🎁', 'Roadmap')}
+      ${side('soon', 'rewards', '🎁', 'Free Rewards')}
       ${side('go-store', 'shop', '🏪', 'Shop')}
     </div>
     <div class="hbottom">
